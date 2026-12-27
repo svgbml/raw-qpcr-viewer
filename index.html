@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CSP -->
+<title>qPCR-kijker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <h1 data-t="app"></h1>
+  <p id="status" role="status"></p>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" accept=".eds"></label>
+  <button type="button" id="clear" data-t="clear"></button>
+  <button type="button" id="help" data-t="help"></button>
+  <button type="button" id="lang"></button>
+  <label class="pick"><span class="unseen" data-t="theme"></span><select id="theme"></select></label>
+</header>
+<main>
+  <div id="update" role="status" hidden>
+    <p id="updateText"></p>
+    <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+    <button type="button" id="updateLater" data-t="updateLater"></button>
+  </div>
+  <section id="start">
+    <div>
+      <h2 data-t="startTitle"></h2>
+      <p data-t="startText"></p>
+      <button type="button" id="example" class="act" data-t="example"></button>
+      <p class="dim" data-t="privacy"></p>
+    </div>
+    <div id="startPlate" class="plate" aria-hidden="true"></div>
+  </section>
+  <section id="work" hidden>
+    <div class="run">
+      <h2 id="runName"></h2>
+      <p id="facts"></p>
+      <p id="program" class="dim"></p>
+      <ul id="notes"></ul>
+    </div>
+    <div class="desk">
+      <div class="side">
+        <div id="plate" class="plate" tabindex="0" role="application"></div>
+        <div class="row"><p id="chosen"></p><button type="button" id="all" data-t="all"></button></div>
+        <p class="dim small" data-t="plateHow"></p>
+      </div>
+      <div class="graph">
+        <div class="row">
+          <label class="pick"><span data-t="view"></span><select id="view"></select></label>
+          <label class="pick"><span data-t="colour"></span><select id="colour"></select></label>
+          <label class="check" id="logBox"><input type="checkbox" id="log"><span data-t="log"></span></label>
+        </div>
+        <div id="figure"><div id="drawing" role="img"></div><div id="tip" hidden></div></div>
+        <div class="row"><button type="button" id="saveSvg" data-t="saveSvg"></button><button type="button" id="savePng" data-t="savePng"></button><button type="button" id="saveCurves" data-t="saveCurves"></button></div>
+      </div>
+    </div>
+    <div class="block">
+      <h3 data-t="targets"></h3>
+      <div class="scroll"><table id="targetTable"><thead></thead><tbody></tbody></table></div>
+      <p class="dim small" id="targetNote"></p>
+    </div>
+    <div class="block">
+      <div class="row spread"><h3 data-t="results"></h3><button type="button" id="save" class="act" data-t="save"></button></div>
+      <div class="scroll"><table id="resultTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="methodTitle"></h3><p data-t="method"></p>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script src="tool.js"></script>
+<script src="kit-text.js"></script>
+<script src="kit.js"></script>
+<script src="eds.js"></script>
+<script src="calc.js"></script>
+<script src="figure.js"></script>
+<script src="example.js"></script>
+<script src="text.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
