@@ -28,7 +28,7 @@
     <div>
       <h2 data-t="startTitle"></h2>
       <p data-t="startText"></p>
-      <button type="button" id="example" class="act" data-t="example"></button>
+      <div class="row"><button type="button" id="example" class="act" data-t="example"></button><button type="button" id="exampleTypes" data-t="exampleTypes"></button></div>
       <p class="dim" data-t="privacy"></p>
     </div>
     <div id="startPlate" class="plate" aria-hidden="true"></div>
@@ -49,10 +49,22 @@
       <div class="graph">
         <div class="row">
           <label class="pick"><span data-t="view"></span><select id="view"></select></label>
+          <label class="pick" id="markerBox" hidden><span data-t="marker"></span><select id="marker"></select></label>
           <label class="pick"><span data-t="colour"></span><select id="colour"></select></label>
           <label class="check" id="logBox"><input type="checkbox" id="log"><span data-t="log"></span></label>
         </div>
         <div id="figure"><div id="drawing" role="img"></div><div id="tip" hidden></div></div>
+        <div id="callBox" hidden>
+          <p id="callCount"></p>
+          <ul id="callNotes" class="warn"></ul>
+          <div class="row">
+            <label class="pick"><span data-t="limitLow"></span><input type="text" inputmode="decimal" id="limitLow"></label>
+            <label class="pick"><span data-t="limitHigh"></span><input type="text" inputmode="decimal" id="limitHigh"></label>
+            <label class="pick"><span data-t="limitCut"></span><input type="text" inputmode="decimal" id="limitCut"></label>
+            <button type="button" id="limitReset" data-t="reset"></button>
+          </div>
+          <p class="dim small" data-t="limitNote"></p>
+        </div>
         <div class="row"><button type="button" id="saveSvg" data-t="saveSvg"></button><button type="button" id="savePng" data-t="savePng"></button><button type="button" id="saveCurves" data-t="saveCurves"></button></div>
       </div>
     </div>
@@ -60,6 +72,19 @@
       <h3 data-t="targets"></h3>
       <div class="scroll"><table id="targetTable"><thead></thead><tbody></tbody></table></div>
       <p class="dim small" id="targetNote"></p>
+    </div>
+    <div class="block" id="expression" hidden>
+      <h3 data-t="expression"></h3>
+      <div class="row">
+        <label class="pick"><span data-t="control"></span><select id="control"></select></label>
+        <label class="pick"><span data-t="showTarget"></span><select id="showTarget"></select></label>
+        <button type="button" id="fromCurve" data-t="fromCurve"></button>
+      </div>
+      <fieldset><legend data-t="references"></legend><div class="refs" id="references"></div></fieldset>
+      <p id="expressionNote" class="dim small"></p>
+      <div class="scroll" id="barBox"><div id="bars" role="img"></div></div>
+      <div class="row"><button type="button" id="saveBarsSvg" data-t="saveSvg"></button><button type="button" id="saveBarsPng" data-t="savePng"></button><button type="button" id="saveExpression" data-t="saveExpression"></button></div>
+      <div class="scroll"><table id="expressionTable"><thead></thead><tbody></tbody></table></div>
     </div>
     <div class="block">
       <div class="row spread"><h3 data-t="results"></h3><button type="button" id="save" class="act" data-t="save"></button></div>
@@ -71,6 +96,8 @@
 <dialog id="about" aria-labelledby="aboutTitle">
   <h2 id="aboutTitle" data-t="help"></h2>
   <h3 data-t="methodTitle"></h3><p data-t="method"></p>
+  <h3 data-t="ddTitle"></h3><p data-t="ddMethod"></p>
+  <h3 data-t="gtTitle"></h3><p data-t="gtMethod"></p>
   <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
   <h3 data-t="networkTitle"></h3><p id="network"></p>
   <div id="updates">

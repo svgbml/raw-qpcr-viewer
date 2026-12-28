@@ -94,6 +94,91 @@ const Calc = {
     const sd = Calc.median(assays.map((a) => a.sd ?? Calc.baseline(cycles, a.curve)?.sd)), top = Math.max(0, ...assays.flatMap((a) => a.curve.filter(Number.isFinite)));
     return sd === null || !top ? [null, 'none'] : [Math.max(10 * sd, 0.02 * top), 'auto'];
   },
+  // The t value that leaves (1 - level) outside on both sides, for a whole number of degrees of freedom.
+  student(df, level = 0.95) {
+    const inside = (a) => { // the chance between -t and t, with a = atan(t / √df)
+      const s = Math.sin(a), c = Math.cos(a), odd = df % 2;
+      let term = odd ? c : 1, sum = df === 1 ? 0 : term;
+      for (let k = odd ? 3 : 2; k < df; k += 2) { term *= c * c * (k - 1) / k; sum += term; }
+      return odd ? 2 / Math.PI * (a + s * sum) : s * sum;
+    };
+    let lo = 0, hi = Math.PI / 2;
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (inside(mid) < level) lo = mid; else hi = mid; }
+    return Math.tan(lo) * Math.sqrt(df);
+  },
+  // Relative expression per sample and target. refs: names of the reference targets, control: the sample that gets the value 1,
+  // eff: efficiency in % by target (100 if absent). With 100% everywhere this is 2^-ΔΔCq, otherwise the method of Pfaffl.
+  expression(run, refs, control, eff = {}) {
+    const best = (a) => (run.analysed ? a.fileCq : a.cq) ?? null, groups = new Map(), samples = [], names = refs.filter((r) => run.targets.some((g) => g.name === r));
+    for (const w of run.wells) for (const a of w.assays) {
+      if (w.omit || !w.sample || a.task !== 'UNKNOWN') continue;
+      if (!samples.includes(w.sample)) samples.push(w.sample);
+      const k = JSON.stringify([w.sample, a.target]);
+      if (!groups.has(k)) groups.set(k, { all: 0, v: [], file: null });
+      const g = groups.get(k);
+      g.all++;
+      g.file ??= a.fileRq ?? null;
+      if (best(a) !== null) g.v.push(best(a) * Math.log2(1 + (eff[a.target] ?? 100) / 100)); // in doublings
+    }
+    const stats = (sample, target) => {
+      const g = groups.get(JSON.stringify([sample, target]));
+      if (!g) return null;
+      const n = g.v.length, mean = n ? g.v.reduce((a, b) => a + b, 0) / n : null;
+      return { n, all: g.all, mean, var: n > 1 ? g.v.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1) : 0, file: g.file };
+    };
+    const delta = (sample, target) => {
+      const g = stats(sample, target), r = names.map((x) => stats(sample, x));
+      if (!g) return null;
+      const out = { n: g.n, all: g.all, file: g.file, d: null, sd: null, se: null, df: 0, why: !g.n ? 'noCq' : !r.length || r.some((x) => !x?.n) ? 'noRef' : null };
+      if (out.why) return out;
+      const k = r.length, sum = (f) => r.reduce((s, x) => s + f(x), 0);
+      out.d = g.mean - sum((x) => x.mean) / k;
+      out.df = g.n + sum((x) => x.n) - 1 - k;
+      if (g.n > 1 && r.every((x) => x.n > 1)) { out.sd = Math.sqrt(g.var + sum((x) => x.var) / k ** 2); out.se = Math.sqrt(g.var / g.n + sum((x) => x.var / x.n) / k ** 2); }
+      return out;
+    };
+    return run.targets.filter((g) => !names.includes(g.name)).flatMap((g) => {
+      const zero = delta(control, g.name);
+      return samples.flatMap((sample) => {
+        const s = delta(sample, g.name);
+        if (!s) return [];
+        const why = s.why ?? (zero?.d === null || !zero ? 'noControl' : null), dd = why ? null : s.d - zero.d, t = s.se !== null ? Calc.student(s.df) * s.se : null;
+        return [{ sample, target: g.name, n: s.n, all: s.all, dcq: s.d, sd: s.sd, why, ddcq: dd, rq: why ? null : 2 ** -dd, lo: why || t === null ? null : 2 ** (-dd - t), hi: why || t === null ? null : 2 ** (-dd + t), file: s.file }];
+      });
+    });
+  },
+  // Genotypes from the signal of both alleles. The angle of a well in the graph, 0° for only allele 1 and 90° for only allele 2, decides.
+  // own: { [marker]: { cut, low, high } }, limits typed by the person.
+  genotypes(run, own = {}) {
+    const EDGE = 3; // a well this close to a limit, in degrees, gets no genotype
+    for (const m of run.markers) {
+      const list = run.wells.flatMap((w) => (w.calls ?? []).filter((c) => c.marker === m.name).map((c) => ({ w, c })));
+      for (const { c } of list) {
+        const ok = Number.isFinite(c.x) && Number.isFinite(c.y), x = Math.max(0, c.x), y = Math.max(0, c.y);
+        c.signal = ok ? Math.hypot(x, y) : null;
+        c.angle = ok && c.signal ? Math.atan2(y, x) * 180 / Math.PI : null;
+      }
+      const use = list.filter(({ w, c }) => !w.omit && c.signal !== null), blank = Calc.median(use.filter(({ c }) => c.task === 'NTC').map(({ c }) => c.signal)), top = Math.max(0, ...use.map(({ c }) => c.signal));
+      const o = own[m.name] ?? {};
+      Object.assign(m, { blank, auto: Math.max(3 * (blank ?? 0), 0.2 * top), low: o.low ?? 22.5, high: o.high ?? 67.5 });
+      m.cut = o.cut ?? m.auto;
+      for (const { c } of list) {
+        const near = [m.low, m.high].some((v) => Math.abs(c.angle - v) < EDGE);
+        c.call = c.task === 'NTC' ? 'NTC' : c.angle === null || c.signal < m.cut || near ? 'none' : c.angle < m.low ? '11' : c.angle > m.high ? '22' : '12';
+      }
+      m.weak = use.some(({ c }) => c.task !== 'NTC') && !use.some(({ c }) => c.task !== 'NTC' && c.signal >= m.cut);
+      m.dirty = use.filter(({ c }) => c.task === 'NTC' && c.signal >= m.cut).length;
+      m.stored = list.some(({ c }) => c.fileCall);
+      // the same sample with different genotypes
+      for (const key of ['fileCall', 'call']) {
+        const seen = new Map(), real = (c) => ['11', '12', '22'].includes(c[key]);
+        for (const { w, c } of use) if (w.sample && real(c)) seen.set(w.sample, (seen.get(w.sample) ?? new Set()).add(c[key]));
+        for (const { w, c } of list) c[key === 'call' ? 'clash' : 'fileClash'] = !w.omit && real(c) && seen.get(w.sample)?.size > 1;
+      }
+    }
+    return run;
+  },
+  genotypeName: (m, call) => ({ 11: `${m.alleles[0]}/${m.alleles[0]}`, 12: m.alleles.join('/'), 22: `${m.alleles[1]}/${m.alleles[1]}` }[call] ?? null),
   // The melt curve as -dF/dT. The one from the file is used if it is there.
   derivative(m) {
     if (m.d?.length && m.dt?.length === m.d.length) return { t: m.dt, d: m.d };
