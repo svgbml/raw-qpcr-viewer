@@ -100,29 +100,41 @@ const Eds = {
     Object.assign(run, { rows: plate.rows, cols: plate.cols, passive: plate.passive, genotyping: plate.genotyping });
     const wells = plate.wells, count = run.rows * run.cols;
     const well = (i) => { if (!wells.has(i)) wells.set(i, { index: i, sample: '', omit: false, assays: [] }); return wells.get(i); };
+    run.markers = plate.markers ?? [];
 
     // the signal of every dye, per well and per reading
     const mcJson = await json('primary/multicomponent_data.json'), mcXml = mcJson ? null : await sds('multicomponentdata.xml'), mcText = mcJson || mcXml ? null : await sds('multicomponent_data.txt');
     const mc = mcJson ? Eds.signalJson(mcJson) : mcXml ? Eds.signalXml(mcXml) : mcText ? Eds.signalText(mcText, run.cycles) : { points: [], wells: new Map() };
-    const settings = Eds.settings(protocol), { amp, melt } = Eds.choose(mc.points, run.stages, settings);
+    const settings = Eds.settings(protocol), { amp, melt, pre, post } = Eds.choose(mc.points, run.stages, settings);
+    Object.assign(run, { reference: settings.reference, control: settings.control });
     run.cycleNumbers = amp.map((i) => mc.points[i].cycle);
 
     // what the instrument software worked out, if the run was analysed
     const primary = await json('primary/analysis_result.json');
     const results = primary ? Eds.resultJson(primary) : Eds.resultText(await sds('analysis_result.txt') ?? '');
+    if (results.some((r) => r.genotyping)) results.push(...Eds.resultText(await sds('sc_result.txt') ?? '')); // the curves and Ct of each allele
     const meltResults = Eds.resultText(await sds('meltcuve_result.txt') ?? ''); // this is how the software spells it
     if (results.some((r) => r.genotyping)) run.genotyping = true;
     const assay = (w, target) => { let a = w.assays.find((x) => x.target === target); if (!a) w.assays.push(a = { target, dye: '', task: 'UNKNOWN', quantity: null }); return a; };
     for (const r of results) {
-      if (r.genotyping || !(r.well >= 0 && r.well < count)) continue;
-      const w = well(r.well), a = assay(w, r.target);
+      if (!(r.well >= 0 && r.well < count)) continue;
+      const w = well(r.well);
       if (!w.sample) w.sample = r.sample;
+      if (r.genotyping) {
+        let c = w.calls?.find((x) => x.marker === r.marker);
+        if (!c) (w.calls ??= []).push(c = { marker: r.marker, task: r.task });
+        if (!run.markers.some((m) => m.name === r.marker)) run.markers.push({ name: r.marker, alleles: ['1', '2'], dyes: ['', ''] });
+        Object.assign(c, { x: r.x, y: r.y, fileCall: r.call, confidence: r.confidence, method: r.method });
+        continue;
+      }
+      const a = assay(w, r.target);
       // The software writes the number of cycles as Ct when there is none.
       const none = r.cq === null || r.cq < 0 || (run.cycles > 0 && r.cq >= run.cycles);
       Object.assign(a, { fileCq: none ? null : r.cq, analysed: r.analysed, rn: r.rn, drn: r.drn, fileThreshold: r.threshold ?? null });
       if (r.omit) w.omit = true;
       if (r.tm) a.tm = r.tm;
       if (r.melt) a.melt = r.melt;
+      if (r.rq) a.fileRq = r.rq;
     }
     for (const r of meltResults) if (r.well >= 0 && r.well < count) Object.assign(assay(well(r.well), r.target), { tm: r.tm, ...(r.melt && { melt: r.melt }) });
 
@@ -143,16 +155,27 @@ const Eds = {
         if (!a.rn?.length && amp.length) a.rn = normal(amp);
         if (!a.melt && melt.length > 4 && s.temps) a.melt = { t: pick(s.temps, melt), f: normal(melt) };
       }
+      // Genotyping: the signal at the end minus the signal before the PCR, per allele. The software stores exactly this as RnX and RnY.
+      for (const c of w.calls ?? []) {
+        if (c.x !== undefined && c.x !== null) continue;
+        const m = run.markers.find((x) => x.name === c.marker);
+        [c.x, c.y] = m.dyes.map((name) => {
+          const dye = others.find((d) => Eds.same(d, name)), at = (k) => (ref ? s.dyes[dye][k] / s.dyes[ref][k] : s.dyes[dye][k]) ?? NaN, end = post ?? amp[amp.length - 1];
+          if (!dye || end === undefined) return null;
+          const first = pre !== null ? at(pre) : amp.length >= 15 ? Calc.median(amp.slice(0, 5).map(at)) : NaN, v = at(end) - first;
+          return Number.isFinite(v) ? v : null;
+        });
+      }
     }
     run.normalised = !!passive && [...mc.wells.values()].some((s) => Object.keys(s.dyes).some((d) => Eds.same(d, passive)));
-    run.wells = [...wells.values()].filter((w) => w.index >= 0 && w.index < count && (w.sample || w.assays.length)).sort((a, b) => a.index - b.index);
+    run.wells = [...wells.values()].filter((w) => w.index >= 0 && w.index < count && (w.sample || w.assays.length || w.calls)).sort((a, b) => a.index - b.index);
     const used = run.wells.flatMap((w) => w.assays);
     if (!run.cycleNumbers.length) run.cycleNumbers = Array.from({ length: Math.max(0, ...used.map((a) => a.rn?.length ?? 0)) }, (_, i) => i + 1);
     run.targets = [...new Map(used.map((a) => [a.target, { name: a.target, dye: a.dye, setting: settings.targets[a.target] ?? settings.targets[''] ?? null }])).values()];
     run.analysed = used.some((a) => a.analysed);
     if (!used.some((a) => a.rn?.length)) run.notes.push(run.wells.length ? 'noCurves' : 'empty');
-    else if (!run.analysed) run.notes.push('noAnalysis');
-    if (run.genotyping) run.notes.push('genotyping');
+    else if (!run.analysed && !run.genotyping) run.notes.push('noAnalysis');
+    if (run.genotyping && !run.wells.some((w) => w.calls?.some((c) => Number.isFinite(c.x)))) run.notes.push('genotyping');
     return run;
   },
 
@@ -168,7 +191,7 @@ const Eds = {
 
   // ---------- the plate ----------
   plateXml(x) {
-    const out = { wells: new Map(), rows: 8, cols: 12, passive: '', genotyping: false };
+    const out = { wells: new Map(), rows: 8, cols: 12, passive: '', genotyping: false, markers: [] };
     if (!x) return out;
     const rows = Number(Xml.text(x, 'Rows')), cols = Number(Xml.text(x, 'Columns'));
     [out.rows, out.cols] = rows > 0 && cols > 0 && rows * cols <= 3072 ? [rows, cols] : Eds.size(Xml.text(x, 'PlateKind/Type'));
@@ -181,6 +204,13 @@ const Eds = {
       for (const v of values) {
         const i = Number(Xml.text(v, 'Index'));
         if (id === 'sample') well(i).sample = Xml.text(v, 'Sample/Name');
+        if (id === 'marker-task') for (const d of Xml.all(v, 'MarkerTask')) {
+          const m = Xml.one(d, 'Marker'), alleles = ['Allele1', 'Allele2'].map((k) => m && Xml.one(m, k)), name = m?.kids.find((k) => k.name === 'Name')?.text.trim() ?? '', task = Eds.task(Xml.text(d, 'Task'));
+          if (!out.markers.some((x) => x.name === name)) out.markers.push({ name, alleles: alleles.map((a, k) => Xml.text(a, 'Name') || String(k + 1)), dyes: alleles.map((a) => Xml.text(a, 'Reporter')) });
+          (well(i).calls ??= []).push({ marker: name, task });
+          const { alleles: names, dyes } = out.markers.find((x) => x.name === name);
+          names.forEach((a, k) => well(i).assays.push({ target: `${name}-${a}`, dye: dyes[k], task, quantity: null }));
+        }
         if (id === 'detector-task') for (const d of Xml.all(v, 'DetectorTask')) {
           well(i).assays.push({ target: Xml.text(d, 'Detector/Name'), dye: Xml.text(d, 'Detector/Reporter'), task: Eds.task(Xml.text(d, 'Task')), quantity: Eds.number(Xml.text(d, 'Concentration')) });
         }
@@ -196,6 +226,8 @@ const Eds = {
       wells: new Map((j.wells ?? []).map((w) => [w.index, { index: w.index, sample: w.sampleName ?? '', omit: !!w.omitted,
         assays: (w.targetAssignments ?? []).map((t) => ({ target: t.targetName ?? '', dye: dye.get(t.targetName) ?? '', task: Eds.task(t.task), quantity: Eds.number(t.quantity) || Eds.number(quantity.get(w.sampleName)) || null })) }])) };
   },
+  // how the software writes a genotype: homozygous allele 1, heterozygous, homozygous allele 2, negative control, undetermined
+  CALLS: { 1: '11', 2: '12', 3: '22', 0: 'NTC', '-1': 'none' },
   task: (s) => { const k = String(s ?? '').toUpperCase(); return ['NTC', 'STANDARD'].includes(k) ? k : 'UNKNOWN'; },
 
   // ---------- the temperature program ----------
@@ -253,16 +285,21 @@ const Eds = {
     const wanted = list.find((g) => { const p = points[g[0]]; return p.stage === settings.stage && (!settings.step || p.step === settings.step) && (!settings.point || p.point === settings.point); });
     const amp = wanted ?? list.sort((a, b) => b.length - a.length)[0] ?? [];
     const last = points.reduce((m, p) => (stages[p.stage - 1]?.kind === 'melt' ? Math.max(m, p.stage) : m), 0);
-    return { amp, melt: points.flatMap((p, i) => (last && p.stage === last ? [i] : [])) };
+    // a single reading before and after the cycles, as in genotyping runs
+    const alone = points.flatMap((p, i) => (stages[p.stage - 1]?.kind === 'hold' ? [i] : [])), from = points[amp[0]]?.stage ?? Infinity;
+    const before = alone.filter((i) => points[i].stage < from), after = alone.filter((i) => points[i].stage > from);
+    if (!amp.length) { after.push(...before.splice(-1)); } // only readings at rest: the last one is the end
+    return { amp, pre: before.pop() ?? null, post: after.pop() ?? null, melt: points.flatMap((p, i) => (last && p.stage === last ? [i] : [])) };
   },
 
   // ---------- what the instrument software wrote ----------
   settings(x) { // thresholds that a person set by hand, and which stage was analysed
-    const out = { targets: {}, stage: 0, step: 0, point: 0 };
+    const out = { targets: {}, stage: 0, step: 0, point: 0, reference: '', control: '' };
     for (const s of x ? Xml.all(x, 'JaxbAnalysisSettings') : []) {
       const type = Xml.text(s, 'Type').split('.').pop(), v = {};
       for (const p of Xml.all(s, 'JaxbSettingValue')) v[Xml.text(p, 'Name')] = Xml.one(p, 'JaxbValueItem')?.kids[0]?.text.trim() ?? '';
       if (type === 'IDataSelectSettings') Object.assign(out, { stage: +v.StageNum || 0, step: +v.StepNum || 0, point: +v.PointNum || 0 });
+      if (type === 'IDDCtAnalysisSettings') Object.assign(out, { reference: v.EndogenousControl ?? '', control: v.Calibrator ?? '' });
       if (type === 'IDetectorSettings' && v.AutoCt === 'false' && Eds.number(v.Threshold) > 0) out.targets[!v.ObjectName || v.ObjectName.endsWith('DEFAULT_SETTINGS') ? '' : v.ObjectName] = Number(v.Threshold);
     }
     return out;
@@ -277,11 +314,14 @@ const Eds = {
       if (/^\d+$/.test(c[0])) {
         const get = (k) => c[head.get(k)]?.trim() ?? '';
         r = { well: +c[0], sample: get('Sample Name'), target: get('Detector'), cq: Eds.number(get('Ct')), analysed: head.has('Ct'), genotyping: head.has('Call'), tm: head.has('Tm') ? get('Tm').split(',').map(Eds.number).filter((n) => n !== null) : undefined };
+        if (r.genotyping) Object.assign(r, { marker: get('Marker Name'), task: Eds.task(get('Task')), call: Eds.CALLS[get('Call')] ?? null, x: Eds.number(get('RnX')), y: Eds.number(get('RnY')), confidence: Eds.number(get('Confidence')), method: get('Method') });
         out.push(r);
       } else if (r) {
         const melt = () => (r.melt ??= { t: [], f: [] });
         if (c[0] === 'Rn values') { if (head.has('Tm')) melt().f = curve(); else r.rn = curve(); }
         if (c[0] === 'Delta Rn values') { if (head.has('Tm')) melt().d = curve(); else r.drn = curve(); }
+        // the columns of this line have no names; these are ΔCt, RQ, the lowest and highest RQ, and ΔΔCt
+        if (c[0] === 'DDCT Values' && Eds.number(c[12]) !== null) { const [dcq, rq, lo, hi, ddcq] = [8, 12, 13, 14, 16].map((k) => Eds.number(c[k])); r.rq = { dcq, rq, lo, hi, ddcq }; }
         if (c[0] === 'Sample Temperatures') melt().t = curve();
         if (c[0] === 'Delta Rn Sample Temperatures') melt().dt = curve();
       }
