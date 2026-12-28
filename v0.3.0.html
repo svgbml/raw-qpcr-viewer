@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://raw.githubusercontent.com/svgbml/raw-qpcr-viewer/program/; form-action 'none'; base-uri 'none'">
+<title>qPCR-kijker</title>
+<link rel="icon" href="data:,">
+<style>
+/* A white polypropylene plate on a lab bench. The plate is the control: everything else stays quiet. */
+:root { color-scheme:light dark;
+  --bench:light-dark(#dde2ed,#11121b); --plate:light-dark(#fff,#1b1d2a); --well:light-dark(#f0f2f8,#262939); --rim:light-dark(#b9c0d3,#454a63);
+  --ink:light-dark(#1b1d36,#e9ebf6); --dim:light-dark(#545a78,#a8aec6); --line:light-dark(#c9cfde,#363a51); --grid:light-dark(#e6e9f1,#2b2e40);
+  --lamp:light-dark(#3a37a3,#b0aef8); --on-lamp:light-dark(#fff,#15162a); --lamp-2:light-dark(#29277f,#cbcaff); --warn:light-dark(#8f3d00,#ffb77a);
+  --s1:light-dark(#257de0,#338ced); --s2:light-dark(#f47230,#e76624); --s3:light-dark(#00b894,#00a888); --s4:light-dark(#f2a600,#d28e05);
+  --s5:light-dark(#ee7fac,#e24d8b); --s6:light-dark(#008a17,#0aac23); --s7:light-dark(#6a4ce2,#9887ef); --s8:light-dark(#ec4647,#eb6263); --s0:light-dark(#8b90a5,#7b8099);
+  --head:Corbel,"Gill Sans","Gill Sans MT","Trebuchet MS",sans-serif; --body:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--bench); font:15px/1.5 var(--body) }
+[hidden] { display:none !important }
+.unseen { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+h1, h2, h3 { font-family:var(--head); margin:0; line-height:1.2; font-variant-numeric:lining-nums; overflow-wrap:anywhere }
+h1 { font-size:1.3rem } h2 { font-size:1.7rem } h3 { font-size:1.2rem }
+p { margin:0; max-width:75ch }
+a { color:var(--lamp) }
+button, .file, select, input[type=text] { font:inherit; min-height:40px; padding:.3rem .8rem; border:1px solid var(--rim); border-radius:8px; background:var(--plate); color:var(--ink) }
+button, .file, select { cursor:pointer }
+button:hover, .file:hover, select:hover { border-color:var(--lamp) }
+button:disabled { color:var(--dim); background:none; cursor:not-allowed; border-color:var(--line) }
+.act, .file { background:var(--lamp); border-color:var(--lamp); color:var(--on-lamp); font-weight:600 }
+.act:hover, .file:hover { background:var(--lamp-2) }
+:focus-visible, .file:focus-within { outline:3px solid var(--lamp); outline-offset:2px }
+.row { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center }
+.spread { justify-content:space-between }
+.pick { display:flex; gap:.5rem; align-items:center }
+.check { display:flex; gap:.5rem; align-items:center; min-height:40px; cursor:pointer }
+.check input { width:1.15rem; height:1.15rem; accent-color:var(--lamp) }
+.dim { color:var(--dim) }
+.small { font-size:.88rem }
+
+#bar { display:flex; flex-wrap:wrap; gap:.5rem .6rem; align-items:center; padding:.7rem 1.5rem }
+#status { flex:1 1 12rem; color:var(--dim); overflow-wrap:anywhere }
+.file { position:relative; display:flex; align-items:center }
+.file input { position:absolute; opacity:0; width:1px; height:1px }
+main { padding:0 1.5rem 2rem }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.6rem 1rem; margin-bottom:1rem; border:2px solid var(--lamp); border-radius:10px; background:var(--plate) }
+#update p { flex:1 1 18rem }
+
+#start { display:grid; grid-template-columns:minmax(17rem,26rem) minmax(0,46rem); gap:clamp(1.5rem,5vw,4.5rem); align-items:center; justify-content:center; min-height:calc(100dvh - 7rem) }
+#start > div:first-child { display:grid; gap:1.1rem; justify-items:start }
+#start h2 { font-size:clamp(2rem,3.6vw,3rem); line-height:1.08 }
+#start p:not(.dim) { font-size:1.08rem }
+
+.plate svg { display:block; width:100%; height:auto; touch-action:pan-y; user-select:none; -webkit-user-select:none }
+.plate:focus-visible { outline-offset:4px; border-radius:12px }
+.plate .body { fill:var(--plate); stroke:var(--rim) }
+.plate text { fill:var(--dim); font:600 13px var(--body); text-anchor:middle; cursor:pointer }
+.plate text:hover { fill:var(--lamp) }
+.plate .w circle { fill:var(--well); stroke:var(--line) }
+.plate .w path { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.plate .w.full { cursor:pointer }
+.plate .w.full circle { stroke:var(--rim) }
+.plate .w.on circle { stroke:var(--ink); stroke-width:2 }
+.plate .w.full:not(.on) path { opacity:.4 }
+.plate .w.at circle { stroke:var(--lamp); stroke-width:4 }
+.plate .w .cross { stroke:var(--dim); stroke-width:1.5 }
+.plate .drag { fill:var(--lamp); fill-opacity:.12; stroke:var(--lamp) }
+#startPlate { pointer-events:none }
+
+.run p { max-width:none }
+.run { display:grid; gap:.2rem; margin:.3rem 0 1.2rem }
+#notes, .warn { margin:.4rem 0 0; padding:0; list-style:none; color:var(--warn); font-weight:600; max-width:85ch }
+.plate .w.call circle { fill:var(--c); stroke:var(--c) }
+.plate .w.call.on circle { stroke:var(--ink) }
+.plate .w.call:not(.on) circle { fill-opacity:.35 }
+.plate .w.open circle { fill:none; stroke-width:2 }
+.plate .w .gt { font-size:12px; font-weight:700; fill:#10111f }
+.plate .w.open .gt { fill:var(--ink) }
+.plate .w.at.call circle { stroke:var(--lamp) }
+#callBox { display:grid; gap:.6rem }
+#callBox input, .refs input[type=text] { width:5.5rem; text-align:right }
+fieldset { border:0; padding:0; margin:0; min-width:0 }
+legend { padding:0; margin-bottom:.2rem }
+.refs { display:flex; flex-wrap:wrap; gap:.4rem 1.8rem }
+.refs > div { display:flex; gap:.8rem; align-items:center }
+.flag { color:var(--warn); font-weight:600 }
+.desk { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1.5rem; align-items:start }
+.side, .graph { display:grid; gap:.7rem; min-width:0 }
+.graph { background:var(--plate); border:1px solid var(--rim); border-radius:12px; padding:1rem }
+#figure { position:relative; min-width:0 }
+#drawing svg { display:block; max-width:100% }
+#tip { position:absolute; pointer-events:none; background:var(--ink); color:var(--plate); padding:.35rem .6rem; border-radius:6px; font-size:.88rem; max-width:16rem; white-space:pre-line; overflow-wrap:anywhere }
+.block { margin-top:2rem; display:grid; gap:.6rem }
+.scroll { overflow-x:auto; background:var(--plate); border:1px solid var(--rim); border-radius:12px; padding:.3rem 1rem }
+table { border-collapse:collapse; width:100% }
+th, td { text-align:left; padding:.35rem 1.1rem .35rem 0; font-weight:400; white-space:nowrap }
+th:last-child, td:last-child { padding-right:0 }
+thead th { font-weight:600; vertical-align:bottom }
+tbody tr { border-top:1px solid var(--line) }
+.n { text-align:right; font-variant-numeric:tabular-nums }
+tbody tr.at { background:var(--well) }
+.omit td { color:var(--dim); text-decoration:line-through }
+#targetTable input { width:7rem; text-align:right; min-height:36px }
+.dot { display:inline-block; width:.8rem; height:.8rem; border-radius:50%; margin-right:.5rem; vertical-align:-.06rem }
+#hint { position:fixed; inset:0; z-index:2; display:grid; place-items:center; background:color-mix(in srgb,var(--bench) 88%,transparent); font:600 2rem var(--head); pointer-events:none }
+dialog { border:0; border-radius:12px; padding:1.5rem; max-width:min(46rem,92vw); color:var(--ink); background:var(--plate) }
+dialog::backdrop { background:rgba(12,13,30,.65) }
+dialog h3 { margin:1.1rem 0 .3rem }
+dialog ul { margin:0; padding-left:1.2rem }
+dialog form { margin-top:1rem }
+@media (max-width:900px) {
+  .desk, #start { grid-template-columns:minmax(0,1fr) }
+  #start { padding-top:1.5rem; min-height:0 }
+  #bar, main { padding-inline:1rem }
+}
+@media print { #bar, #update, button, .file { display:none !important } body { background:#fff } }
+</style>
+</head>
+<body>
+<header id="bar">
+  <h1 data-t="app"></h1>
+  <p id="status" role="status"></p>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" accept=".eds"></label>
+  <button type="button" id="clear" data-t="clear"></button>
+  <button type="button" id="help" data-t="help"></button>
+  <button type="button" id="lang"></button>
+  <label class="pick"><span class="unseen" data-t="theme"></span><select id="theme"></select></label>
+</header>
+<main>
+  <div id="update" role="status" hidden>
+    <p id="updateText"></p>
+    <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+    <button type="button" id="updateLater" data-t="updateLater"></button>
+  </div>
+  <section id="start">
+    <div>
+      <h2 data-t="startTitle"></h2>
+      <p data-t="startText"></p>
+      <div class="row"><button type="button" id="example" class="act" data-t="example"></button><button type="button" id="exampleTypes" data-t="exampleTypes"></button></div>
+      <p class="dim" data-t="privacy"></p>
+    </div>
+    <div id="startPlate" class="plate" aria-hidden="true"></div>
+  </section>
+  <section id="work" hidden>
+    <div class="run">
+      <h2 id="runName"></h2>
+      <p id="facts"></p>
+      <p id="program" class="dim"></p>
+      <ul id="notes"></ul>
+    </div>
+    <div class="desk">
+      <div class="side">
+        <div id="plate" class="plate" tabindex="0" role="application"></div>
+        <div class="row"><p id="chosen"></p><button type="button" id="all" data-t="all"></button></div>
+        <p class="dim small" data-t="plateHow"></p>
+      </div>
+      <div class="graph">
+        <div class="row">
+          <label class="pick"><span data-t="view"></span><select id="view"></select></label>
+          <label class="pick" id="markerBox" hidden><span data-t="marker"></span><select id="marker"></select></label>
+          <label class="pick"><span data-t="colour"></span><select id="colour"></select></label>
+          <label class="check" id="logBox"><input type="checkbox" id="log"><span data-t="log"></span></label>
+        </div>
+        <div id="figure"><div id="drawing" role="img"></div><div id="tip" hidden></div></div>
+        <div id="callBox" hidden>
+          <p id="callCount"></p>
+          <ul id="callNotes" class="warn"></ul>
+          <div class="row">
+            <label class="pick"><span data-t="limitLow"></span><input type="text" inputmode="decimal" id="limitLow"></label>
+            <label class="pick"><span data-t="limitHigh"></span><input type="text" inputmode="decimal" id="limitHigh"></label>
+            <label class="pick"><span data-t="limitCut"></span><input type="text" inputmode="decimal" id="limitCut"></label>
+            <button type="button" id="limitReset" data-t="reset"></button>
+          </div>
+          <p class="dim small" data-t="limitNote"></p>
+        </div>
+        <div class="row"><button type="button" id="saveSvg" data-t="saveSvg"></button><button type="button" id="savePng" data-t="savePng"></button><button type="button" id="saveCurves" data-t="saveCurves"></button></div>
+      </div>
+    </div>
+    <div class="block">
+      <h3 data-t="targets"></h3>
+      <div class="scroll"><table id="targetTable"><thead></thead><tbody></tbody></table></div>
+      <p class="dim small" id="targetNote"></p>
+    </div>
+    <div class="block" id="expression" hidden>
+      <h3 data-t="expression"></h3>
+      <div class="row">
+        <label class="pick"><span data-t="control"></span><select id="control"></select></label>
+        <label class="pick"><span data-t="showTarget"></span><select id="showTarget"></select></label>
+        <button type="button" id="fromCurve" data-t="fromCurve"></button>
+      </div>
+      <fieldset><legend data-t="references"></legend><div class="refs" id="references"></div></fieldset>
+      <p id="expressionNote" class="dim small"></p>
+      <div class="scroll" id="barBox"><div id="bars" role="img"></div></div>
+      <div class="row"><button type="button" id="saveBarsSvg" data-t="saveSvg"></button><button type="button" id="saveBarsPng" data-t="savePng"></button><button type="button" id="saveExpression" data-t="saveExpression"></button></div>
+      <div class="scroll"><table id="expressionTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+    <div class="block">
+      <div class="row spread"><h3 data-t="results"></h3><button type="button" id="save" class="act" data-t="save"></button></div>
+      <div class="scroll"><table id="resultTable"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="methodTitle"></h3><p data-t="method"></p>
+  <h3 data-t="ddTitle"></h3><p data-t="ddMethod"></p>
+  <h3 data-t="gtTitle"></h3><p data-t="gtMethod"></p>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script>
+'use strict';
+// Everything that differs per tool and is needed in more than one place.
+const TOOL = {
+  id: 'raw-qpcr-viewer',          // name of the repository; also the prefix for everything stored in the browser
+  version: '0.3.0',      // the release gets the same number, with a v in front
+  file: 'Raw-Qpcr-Viewer.html',      // the finished program in dist/
+  connect: [],  // addresses the tool gets data from; if empty, the browser blocks all internet once a file is open
+};
+if (typeof module !== 'undefined') module.exports = TOOL;
+</script>
+<script>
+'use strict';
+// Texts of the shared parts. The texts of the tool itself are in text.js; a text there with the same name wins.
+globalThis.KIT_TEXT = {
+  nl: {
+    other: 'English', help: 'Uitleg', close: 'Sluiten', clear: 'Leegmaken', release: 'Laat los om te openen', limitsTitle: 'Waar je op moet letten',
+    theme: 'Weergave', theme_system: 'Zoals het apparaat', theme_light: 'Licht', theme_dark: 'Donker',
+    networkTitle: 'Internet', networkSealed: 'Je bestanden blijven op je eigen computer. Zodra je een bestand opent, blokkeert de browser elke verbinding, tot je op Leegmaken klikt.',
+    networkOther: 'Het programma haalt gegevens op bij: {hosts}.', networkUpdates: 'Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er een nieuwe versie is.', versionNow: 'Dit is versie {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Feedback geven op GitHub', feedbackText: 'Opent een bericht op GitHub met alleen de naam en versie van dit programma, je browser en de taal al ingevuld. Je leest het na en verstuurt het zelf. Daarvoor heb je een GitHub-account nodig, en iedereen kan het bericht lezen.',
+    feedbackWhat: '**Wat gaat er mis, of wat mis je?**', feedbackBefore: '**Wat deed je vlak daarvoor?**', feedbackPublic: '_Iedereen kan dit lezen. Zet er geen zaakgegevens, namen of eigen bestanden in._',
+    feedbackLang: 'Nederlands', feedbackFile: 'geopend als bestand', feedbackWeb: 'geopend op een website',
+    progressOpen: 'Naar mijn voortgang', progressText: 'zet deze totalen op één pagina met die van de andere oefentools. Ze blijven in je browser.',
+    updateNew: 'Versie {v} staat klaar; je gebruikt {now}. Klik op Bijwerken en kies dit programmabestand om het te vervangen.',
+    updateInstall: 'Bijwerken', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Zoek nu', updateAuto: 'Elke dag automatisch naar updates zoeken', updatePage: 'Alle versies op GitHub',
+    updateBusy: 'Bezig met zoeken.', updateNone: 'Je hebt de nieuwste versie.', updateFail: 'Zoeken lukte niet. Controleer je internetverbinding of probeer het later opnieuw.',
+    updateSealed: 'Er is een bestand open, dus internet is geblokkeerd. Klik eerst op Leegmaken.',
+    updateSaved: 'Versie {v} staat bij je downloads. Open dat bestand; het oude kun je weggooien.', updateWriteFail: 'Vervangen lukte niet. Download versie {v} via Uitleg, Alle versies op GitHub.',
+    updateDone: 'Bijgewerkt naar versie {v}.', updateElsewhere: 'Versie {v} is opgeslagen, maar dit is nog het oude bestand. Open het nieuwe.',
+  },
+  en: {
+    other: 'Nederlands', help: 'Help', close: 'Close', clear: 'Clear', release: 'Release to open', limitsTitle: 'Keep in mind',
+    theme: 'Appearance', theme_system: 'Same as device', theme_light: 'Light', theme_dark: 'Dark',
+    networkTitle: 'Internet', networkSealed: 'Your files stay on your own computer. As soon as you open a file, the browser blocks every connection, until you click Clear.',
+    networkOther: 'The program gets data from: {hosts}.', networkUpdates: 'The downloaded program asks GitHub at most once a day whether there is a new version.', versionNow: 'This is version {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Give feedback on GitHub', feedbackText: 'Opens a message on GitHub with only the name and version of this program, your browser and the language filled in. You read it and send it yourself. You need a GitHub account for that, and everyone can read the message.',
+    feedbackWhat: '**What goes wrong, or what is missing?**', feedbackBefore: '**What did you do just before that?**', feedbackPublic: '_Everyone can read this. Do not include case data, names or your own files._',
+    feedbackLang: 'English', feedbackFile: 'opened as a file', feedbackWeb: 'opened on a website',
+    progressOpen: 'To my progress', progressText: 'puts these totals on one page with those of the other practice tools. They stay in your browser.',
+    updateNew: 'Version {v} is ready; you are using {now}. Click Update and choose this program file to replace it.',
+    updateInstall: 'Update', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Check now', updateAuto: 'Check for updates automatically every day', updatePage: 'All versions on GitHub',
+    updateBusy: 'Checking.', updateNone: 'You have the latest version.', updateFail: 'Checking failed. Check your internet connection or try again later.',
+    updateSealed: 'A file is open, so internet is blocked. Click Clear first.',
+    updateSaved: 'Version {v} is in your downloads. Open that file; you can delete the old one.', updateWriteFail: 'Replacing failed. Download version {v} through Help, All versions on GitHub.',
+    updateDone: 'Updated to version {v}.', updateElsewhere: 'Version {v} is saved, but this is still the old file. Open the new one.',
+  },
+};
+</script>
+<script>
+'use strict';
+// Shared by all tools made from the starter kit: files, tables, language, theme, storage and updates.
+// Keep changes for one tool in app.js, so that this file stays the same everywhere.
+
+// ---------- without a screen (also used by test.js) ----------
+const Kit = {
+  // Reads comma, semicolon or tab separated text, with quotes, into rows of cells.
+  parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+    const sep = [';', '\t', ','].map((s) => [first.split(s).length, s]).sort((a, b) => b[0] - a[0])[0][1];
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    const endRow = () => { row.push(cell); if (row.length > 1 || row[0].trim()) rows.push(row); row = []; cell = ''; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else if (c === '"' && cell === '') quoted = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; endRow(); }
+      else cell += c;
+    }
+    if (cell || row.length) endRow();
+    return rows;
+  },
+  // Dutch Excel expects a semicolon and a decimal comma. Text that Excel would run as a formula gets an apostrophe.
+  toCsv(rows, lang) {
+    const nl = lang === 'nl', sep = nl ? ';' : ',';
+    const cell = (v) => {
+      if (typeof v === 'number') return nl ? String(v).replace('.', ',') : String(v);
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s) && Kit.number(s) === null) s = `'${s}`;
+      return /[";,\t\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    return '\uFEFF' + rows.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';
+  },
+  // '1.234,5', '1,234.5', '12,4' and '1e-3' become numbers; anything else becomes null.
+  // One separator is read as the decimal sign, so '1.234' is 1.234.
+  number(s) {
+    s = String(s).trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+    else if (/^[+-]?\d{1,3}(,\d{3})+\.\d+$/.test(s) || /^[+-]?\d{1,3}(,\d{3}){2,}$/.test(s)) s = s.replaceAll(',', '');
+    else s = s.replace(',', '.');
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
+  },
+  isNewer(a, b) { // is version a newer than version b?
+    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  },
+};
+globalThis.Kit = Kit;
+
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+  // ---------- storage ----------
+  // All tools on svgbml.github.io share one storage, so every key starts with the name of the tool.
+  const recall = (key, fallback = null) => { try { return JSON.parse(localStorage.getItem(`${TOOL.id}:${key}`)) ?? fallback; } catch { return fallback; } };
+  const remember = (key, value) => { try { localStorage.setItem(`${TOOL.id}:${key}`, JSON.stringify(value)); return true; } catch { return false; } };
+
+  // ---------- language and theme ----------
+  let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
+  const all = (key) => TEXT[lang][key] ?? KIT_TEXT[lang][key];
+  const t = (key, vars = {}) => all(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const num = (n, digits = 2) => (n === null ? '' : n.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: digits }));
+  const themes = ['system', 'light', 'dark'];
+  let theme = recall('theme', 'system');
+  function setTheme() {
+    if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    $('theme').value = theme;
+  }
+  function renderText() {
+    document.documentElement.lang = lang;
+    document.title = t('app');
+    document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
+    $('lang').textContent = t('other');
+    $('lang').lang = lang === 'nl' ? 'en' : 'nl';
+    $('limits').replaceChildren(...all('limits').map((x) => el('li', {}, x)));
+    $('network').textContent = [TOOL.connect.length ? t('networkOther', { hosts: TOOL.connect.map((u) => new URL(u).host).join(', ') }) : t('networkSealed'), t('networkUpdates'), t('versionNow', { v: TOOL.version })].join(' ');
+    $('theme').replaceChildren(...themes.map((x) => el('option', { value: x }, t('theme_' + x))));
+    setTheme();
+    renderFeedback();
+    renderUpdate();
+    render(); // in app.js
+  }
+
+  // ---------- files ----------
+  function download(name, content, type = 'text/csv') {
+    const a = el('a', { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // UTF-8, or the older Windows encoding that Excel and many instruments still write.
+  async function readText(file) {
+    const bytes = await file.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  // Calls open(files) for the file button and for files dropped anywhere in the window.
+  function onFiles(open) {
+    let depth = 0;
+    const hint = (on) => { $('hint').hidden = !on; };
+    const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
+    $('files').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await open(list); } };
+    addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; hint(true); });
+    addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false); } });
+    addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; hint(false); const list = [...e.dataTransfer.files]; if (list.length) { seal(); await open(list); } });
+  }
+
+  // ---------- feedback ----------
+  // Fills in a new issue on GitHub. The person sees it there and sends it. Nothing from the person's files, answers or
+  // screen may go in here: only the name and version of the tool, the browser and the language.
+  function browserName(ua = navigator.userAgent) {
+    const [, name, v] = [['Edge', /Edg\w*\/(\d+)/], ['Opera', /OPR\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]]
+      .map(([n, re]) => [re.test(ua), n, ua.match(re)?.[1]]).find(([ok]) => ok) ?? [];
+    const on = [['Android', /Android/], ['iPhone/iPad', /iPhone|iPad/], ['Windows', /Windows/], ['macOS', /Macintosh/], ['Linux', /Linux|CrOS/]].find(([, re]) => re.test(ua))?.[0];
+    return [name ? `${name} ${v}` : '?', on].filter(Boolean).join(', ');
+  }
+  function feedbackUrl() {
+    const facts = [`${TOOL.id} ${TOOL.version}`, browserName(), t('feedbackLang'), t(location.protocol === 'file:' ? 'feedbackFile' : 'feedbackWeb')];
+    const body = `${t('feedbackWhat')}\n\n\n\n${t('feedbackBefore')}\n\n\n\n${t('feedbackPublic')}\n\n---\n${facts.join('\n')}\n`;
+    return `https://github.com/svgbml/${TOOL.id}/issues/new?body=${encodeURIComponent(body)}`;
+  }
+  const feedbackBox = el('div', { id: 'feedback' }); // the kit makes this itself, so index.html needs nothing for it
+  function renderFeedback() {
+    feedbackBox.replaceChildren(el('h3', {}, t('feedbackTitle')), el('p', {}, t('feedbackText')),
+      el('p', {}, el('a', { href: feedbackUrl(), target: '_blank', rel: 'noreferrer' }, t('feedbackOpen'))));
+    if (!feedbackBox.isConnected) $('updates').before(feedbackBox);
+  }
+
+  // ---------- progress of practice tools ----------
+  // Puts a link after an element that opens the page with the results of all practice tools.
+  // parts: [[name nl, name en, right, total], ...] in whole numbers, counted since the results were last cleared.
+  // points: the numbers are points instead of questions. Call it each time the results are drawn; without results it hides.
+  // Leave out a total whose parts are in the list too, or answers count twice. The part after # is not sent to a server.
+  const bothNames = (key) => [TEXT.nl[key], TEXT.en[key]];
+  const progressBox = el('p', { id: 'progressLink' });
+  function showProgress(after, parts, points = false) {
+    const p = parts.filter((x) => x[3] > 0);
+    const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ v: 1, t: TOOL.id, k: points ? 'p' : 'n', p }))));
+    const href = `https://svgbml.github.io/#voortgang=${code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    progressBox.replaceChildren(el('a', { href, target: '_blank', rel: 'noreferrer' }, t('progressOpen')), ` ${t('progressText')}`);
+    progressBox.hidden = !p.length;
+    if (!progressBox.isConnected) after.after(progressBox);
+  }
+
+  // ---------- updates ----------
+  // The release workflow puts the newest program and latest.json on the branch "program".
+  // Only for the downloaded file: a page on the web is always the newest version.
+  const canUpdate = location.protocol === 'file:';
+  const source = `https://raw.githubusercontent.com/svgbml/${TOOL.id}/program/`;
+  const releases = `https://github.com/svgbml/${TOOL.id}/releases/latest`;
+  let updateState = null, newest = null, later = false, sealed = false; // newest: { version, bytes }, downloaded and checked
+  const get = async (name) => {
+    const r = await fetch(source + name, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(r.status);
+    return r;
+  };
+  function renderUpdate() {
+    const vars = { v: newest?.version, now: TOOL.version };
+    $('update').hidden = !newest || later;
+    $('updateText').textContent = newest ? t(updateState === 'updateSaved' || updateState === 'updateWriteFail' ? updateState : 'updateNew', vars) : '';
+    $('updates').hidden = !canUpdate;
+    $('updateAuto').checked = recall('auto', true);
+    $('updateCheck').disabled = sealed || updateState === 'updateBusy';
+    $('updatePage').href = releases;
+    $('updateState').textContent = sealed && !newest ? t('updateSealed') : updateState ? t(updateState, vars) : '';
+  }
+  async function checkUpdate() {
+    updateState = 'updateBusy';
+    renderUpdate();
+    try {
+      const { version, sha256 } = await (await get('latest.json')).json();
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version');
+      remember('newest', version);
+      if (Kit.isNewer(version, TOOL.version)) {
+        const bytes = await (await get(`v${version}.html`)).arrayBuffer();
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== sha256) throw new Error('incomplete download');
+        newest = { version, bytes };
+        later = false;
+        updateState = 'updateNew';
+      } else updateState = 'updateNone';
+    } catch { updateState = 'updateFail'; } // offline, no release yet, or an incomplete download
+    remember('checked', Date.now());
+    renderUpdate();
+  }
+  // Chrome and Edge can replace the program itself; other browsers save the new file as a download.
+  async function installUpdate() {
+    const { version, bytes } = newest;
+    if (!globalThis.showSaveFilePicker) {
+      download(TOOL.file, bytes, 'text/html');
+      updateState = 'updateSaved';
+      return renderUpdate();
+    }
+    try {
+      const own = decodeURIComponent(location.pathname.split('/').pop()) || TOOL.file;
+      const handle = await showSaveFilePicker({ id: 'program', startIn: 'downloads', suggestedName: own, types: [{ accept: { 'text/html': ['.html'] } }] });
+      const out = await handle.createWritable();
+      await out.write(bytes);
+      await out.close();
+      remember('installed', version);
+      location.reload(); // the same file, now with the new version in it
+    } catch (e) {
+      if (e.name === 'AbortError') return; // the person closed the window
+      updateState = 'updateWriteFail';
+      renderUpdate();
+    }
+  }
+  // After this the browser refuses every connection until the page is loaded again.
+  // onFiles calls it; call it yourself when private data comes in another way, such as typing or pasting.
+  function seal() {
+    if (sealed || TOOL.connect.length) return;
+    sealed = true;
+    document.head.append(el('meta', { httpEquiv: 'Content-Security-Policy', content: "connect-src 'none'" }));
+    renderUpdate();
+  }
+
+  // ---------- start ----------
+  // app.js calls this once, after it has defined render().
+  function start() {
+    $('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); renderText(); };
+    $('theme').onchange = () => { theme = $('theme').value; remember('theme', theme); setTheme(); };
+    $('help').onclick = () => $('about').showModal();
+    $('clear').onclick = () => location.reload(); // empties everything and allows the update check again
+    $('updateCheck').onclick = checkUpdate;
+    $('updateInstall').onclick = installUpdate;
+    $('updateLater').onclick = () => { later = true; renderUpdate(); };
+    $('updateAuto').onchange = () => remember('auto', $('updateAuto').checked);
+    renderText();
+    const installed = recall('installed'); // set just before the restart after an update
+    if (installed) {
+      remember('installed', null);
+      $('status').textContent = installed === TOOL.version ? t('updateDone', { v: installed }) : t('updateElsewhere', { v: installed });
+      if (installed !== TOOL.version) return;
+    }
+    const known = recall('newest') || TOOL.version;
+    if (canUpdate && recall('auto', true) && (Date.now() - recall('checked', 0) > 864e5 || Kit.isNewer(known, TOOL.version))) checkUpdate();
+  }
+  Object.assign(globalThis, { $, el, recall, remember, t, num, download, readText, onFiles, seal, start, showProgress, bothNames });
+  Object.defineProperty(globalThis, 'lang', { get: () => lang });
+}
+</script>
+<script>
+'use strict';
+// Reads .eds files from Applied Biosystems instruments, without anything from the screen.
+// An .eds file is a zip in one of three layouts:
+//   apldbio/sds/*.xml and multicomponentdata.xml   QuantStudio 3, 5, 6, 7, 12K Flex, ViiA 7
+//   the same with multicomponent_data.txt           7500 and StepOne
+//   setup/, run/ and primary/ with JSON             Design & Analysis 2, QuantStudio Pro
+// Some files mix the first and the last, so every part is looked up on its own.
+const MAX = 300e6; // refuse a part larger than this, so that a damaged file cannot fill the memory
+
+// the names that the older files use for the instrument; an unknown one is left out
+const INSTRUMENTS = { appletini: 'QuantStudio 3/5', sds7500: '7500', sds7500fast: '7500 Fast', steponeplus: 'StepOnePlus', stepone: 'StepOne' };
+
+const Zip = {
+  table: Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; }),
+  sum(bytes) { let c = -1; for (const b of bytes) c = Zip.table[(c ^ b) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; },
+  // name in lower case with forward slashes -> function that returns the text
+  open(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), files = new Map();
+    let end = bytes.length - 22;
+    const low = Math.max(0, end - 65535);
+    while (end >= low && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < low || end < 0) throw new Error('zip');
+    let at = v.getUint32(end + 16, true);
+    for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+      if (at + 46 > bytes.length || v.getUint32(at, true) !== 0x02014b50) throw new Error('zip');
+      const flags = v.getUint16(at + 8, true), method = v.getUint16(at + 10, true), sum = v.getUint32(at + 16, true), packed = v.getUint32(at + 20, true), size = v.getUint32(at + 24, true);
+      const [a, b, c] = [28, 30, 32].map((o) => v.getUint16(at + o, true)), local = v.getUint32(at + 42, true);
+      const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + a)).replaceAll('\\', '/').toLowerCase();
+      files.set(name, async () => {
+        if (flags & 1 || size > MAX || local + 30 > bytes.length || v.getUint32(local, true) !== 0x04034b50) throw new Error('zip');
+        const from = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+        const part = bytes.subarray(from, from + packed);
+        if (part.length < packed) throw new Error('zip');
+        const text = (b) => { if (Zip.sum(b) !== sum) throw new Error('zip'); return new TextDecoder().decode(b); }; // a damaged part must not pass for data
+        if (method === 0) return text(part);
+        if (method !== 8) throw new Error('zip');
+        const reader = new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), out = new Uint8Array(size);
+        let done = 0;
+        for (let r = await reader.read(); !r.done; r = await reader.read()) {
+          if (done + r.value.length > size) throw new Error('zip');
+          out.set(r.value, done);
+          done += r.value.length;
+        }
+        if (done < size) throw new Error('zip');
+        return text(out);
+      });
+      at += 46 + a + b + c;
+    }
+    return files;
+  },
+};
+
+const Xml = {
+  // Enough XML for these files: elements, attributes and text. Works the same in the browser and in the tests.
+  parse(text) {
+    const root = { name: '', attrs: {}, kids: [], text: '' }, open = [root];
+    const plain = (s) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, h, d, n) => (n ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[n.toLowerCase()] : String.fromCodePoint(Math.min(0x10ffff, h ? parseInt(h, 16) : +d))));
+    for (const [, cdata, close, name, attrs, empty, words] of text.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>|<[!?][^>]*>|<(\/?)([\w:.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g)) {
+      const top = open[open.length - 1];
+      if (cdata !== undefined) top.text += cdata;
+      else if (words !== undefined) { if (words.trim()) top.text += plain(words); }
+      else if (name && close) { if (open.length > 1) open.pop(); }
+      else if (name) {
+        const node = { name, attrs: {}, kids: [], text: '' };
+        for (const [, k, q] of attrs.matchAll(/([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g)) node.attrs[k] = plain(q.slice(1, -1));
+        top.kids.push(node);
+        if (!empty) open.push(node);
+      }
+    }
+    return root;
+  },
+  all(node, name, out = []) { for (const k of node.kids) { if (k.name === name) out.push(k); else Xml.all(k, name, out); } return out; },
+  one(node, path) { for (const name of path.split('/')) { node = node && Xml.all(node, name)[0]; } return node; },
+  text(node, path) { return node ? Xml.one(node, path)?.text.trim() ?? '' : ''; },
+};
+
+const Eds = {
+  async read(bytes) {
+    const files = Zip.open(bytes), sds = (n) => files.get(`apldbio/sds/${n}`)?.();
+    const json = async (n) => { const s = await files.get(n)?.(); return s ? Eds.json(s) : null; };
+    const xml = async (n) => { const s = await sds(n); return s ? Xml.parse(s) : null; };
+    if (![...files.keys()].some((n) => n.startsWith('apldbio/sds/') || n === 'setup/plate_setup.json' || n === 'summary.json')) throw new Error('eds');
+    const manifest = await sds('manifest.mf') ?? await files.get('manifest.mf')?.() ?? '';
+    const said = (k) => manifest.match(new RegExp(`^${k}:\\s*(.+?)\\s*$`, 'mi'))?.[1] ?? '';
+    const [experiment, plateXml, tc, protocol, summary, runJson, plateJson, method] = [
+      await xml('experiment.xml'), await xml('plate_setup.xml'), await xml('tcprotocol.xml'), await xml('analysis_protocol.xml'),
+      await json('summary.json'), await json('run/run_summary.json'), await json('setup/plate_setup.json'), await json('setup/run_method.json')];
+    const run = {
+      name: summary?.name || Xml.text(experiment, 'Name'), notes: [],
+      instrument: runJson?.instrumentName || summary?.instrumentType || (INSTRUMENTS[Xml.text(experiment, 'InstrumentTypeId')] ?? ''),
+      software: said('Implementation-Version').startsWith(said('Implementation-Title').split(' ')[0]) ? said('Implementation-Version') : `${said('Implementation-Title')} ${said('Implementation-Version')}`.trim(),
+      type: experiment ? Xml.text(Xml.one(experiment, 'Type'), 'Name') : '',
+      operator: runJson?.operator || Xml.text(experiment, 'Operator'),
+      state: summary?.runStatus || Xml.text(experiment, 'RunState'),
+      started: Number(runJson?.startTime || Xml.text(experiment, 'RunStartTime')) || null,
+      ended: Number(runJson?.endTime || Xml.text(experiment, 'RunEndTime')) || null,
+    };
+    Object.assign(run, method ? Eds.methodJson(method) : Eds.methodXml(tc));
+    const plate = plateJson ? Eds.plateJson(plateJson) : Eds.plateXml(plateXml);
+    Object.assign(run, { rows: plate.rows, cols: plate.cols, passive: plate.passive, genotyping: plate.genotyping });
+    const wells = plate.wells, count = run.rows * run.cols;
+    const well = (i) => { if (!wells.has(i)) wells.set(i, { index: i, sample: '', omit: false, assays: [] }); return wells.get(i); };
+    run.markers = plate.markers ?? [];
+
+    // the signal of every dye, per well and per reading
+    const mcJson = await json('primary/multicomponent_data.json'), mcXml = mcJson ? null : await sds('multicomponentdata.xml'), mcText = mcJson || mcXml ? null : await sds('multicomponent_data.txt');
+    const mc = mcJson ? Eds.signalJson(mcJson) : mcXml ? Eds.signalXml(mcXml) : mcText ? Eds.signalText(mcText, run.cycles) : { points: [], wells: new Map() };
+    const settings = Eds.settings(protocol), { amp, melt, pre, post } = Eds.choose(mc.points, run.stages, settings);
+    Object.assign(run, { reference: settings.reference, control: settings.control });
+    run.cycleNumbers = amp.map((i) => mc.points[i].cycle);
+
+    // what the instrument software worked out, if the run was analysed
+    const primary = await json('primary/analysis_result.json');
+    const results = primary ? Eds.resultJson(primary) : Eds.resultText(await sds('analysis_result.txt') ?? '');
+    if (results.some((r) => r.genotyping)) results.push(...Eds.resultText(await sds('sc_result.txt') ?? '')); // the curves and Ct of each allele
+    const meltResults = Eds.resultText(await sds('meltcuve_result.txt') ?? ''); // this is how the software spells it
+    if (results.some((r) => r.genotyping)) run.genotyping = true;
+    const assay = (w, target) => { let a = w.assays.find((x) => x.target === target); if (!a) w.assays.push(a = { target, dye: '', task: 'UNKNOWN', quantity: null }); return a; };
+    for (const r of results) {
+      if (!(r.well >= 0 && r.well < count)) continue;
+      const w = well(r.well);
+      if (!w.sample) w.sample = r.sample;
+      if (r.genotyping) {
+        let c = w.calls?.find((x) => x.marker === r.marker);
+        if (!c) (w.calls ??= []).push(c = { marker: r.marker, task: r.task });
+        if (!run.markers.some((m) => m.name === r.marker)) run.markers.push({ name: r.marker, alleles: ['1', '2'], dyes: ['', ''] });
+        Object.assign(c, { x: r.x, y: r.y, fileCall: r.call, confidence: r.confidence, method: r.method });
+        continue;
+      }
+      const a = assay(w, r.target);
+      // The software writes the number of cycles as Ct when there is none.
+      const none = r.cq === null || r.cq < 0 || (run.cycles > 0 && r.cq >= run.cycles);
+      Object.assign(a, { fileCq: none ? null : r.cq, analysed: r.analysed, rn: r.rn, drn: r.drn, fileThreshold: r.threshold ?? null });
+      if (r.omit) w.omit = true;
+      if (r.tm) a.tm = r.tm;
+      if (r.melt) a.melt = r.melt;
+      if (r.rq) a.fileRq = r.rq;
+    }
+    for (const r of meltResults) if (r.well >= 0 && r.well < count) Object.assign(assay(well(r.well), r.target), { tm: r.tm, ...(r.melt && { melt: r.melt }) });
+
+    const passive = run.passive;
+    for (const [i, s] of mc.wells) {
+      if (i < 0 || i >= count) continue;
+      const w = well(i), dyes = Object.keys(s.dyes), pick = (list, idx) => idx.map((k) => list[k] ?? NaN);
+      const ref = dyes.find((d) => Eds.same(d, passive));
+      w.dyes = Object.fromEntries(dyes.map((d) => [d, pick(s.dyes[d], amp)]));
+      const others = dyes.filter((d) => d !== ref);
+      if (!w.assays.length && !plate.wells.has(i)) continue;
+      if (!w.assays.length) for (const d of others) if (w.sample || run.genotyping) w.assays.push({ target: d, dye: d, task: 'UNKNOWN', quantity: null });
+      for (const a of w.assays) {
+        const dye = others.find((d) => Eds.same(d, a.dye)) ?? (others.length === 1 ? others[0] : null);
+        if (!dye) continue;
+        a.dye = dye;
+        const normal = (idx) => idx.map((k) => (ref ? s.dyes[dye][k] / s.dyes[ref][k] : s.dyes[dye][k]) ?? NaN);
+        if (!a.rn?.length && amp.length) a.rn = normal(amp);
+        if (!a.melt && melt.length > 4 && s.temps) a.melt = { t: pick(s.temps, melt), f: normal(melt) };
+      }
+      // Genotyping: the signal at the end minus the signal before the PCR, per allele. The software stores exactly this as RnX and RnY.
+      for (const c of w.calls ?? []) {
+        if (c.x !== undefined && c.x !== null) continue;
+        const m = run.markers.find((x) => x.name === c.marker);
+        [c.x, c.y] = m.dyes.map((name) => {
+          const dye = others.find((d) => Eds.same(d, name)), at = (k) => (ref ? s.dyes[dye][k] / s.dyes[ref][k] : s.dyes[dye][k]) ?? NaN, end = post ?? amp[amp.length - 1];
+          if (!dye || end === undefined) return null;
+          const first = pre !== null ? at(pre) : amp.length >= 15 ? Calc.median(amp.slice(0, 5).map(at)) : NaN, v = at(end) - first;
+          return Number.isFinite(v) ? v : null;
+        });
+      }
+    }
+    run.normalised = !!passive && [...mc.wells.values()].some((s) => Object.keys(s.dyes).some((d) => Eds.same(d, passive)));
+    run.wells = [...wells.values()].filter((w) => w.index >= 0 && w.index < count && (w.sample || w.assays.length || w.calls)).sort((a, b) => a.index - b.index);
+    const used = run.wells.flatMap((w) => w.assays);
+    if (!run.cycleNumbers.length) run.cycleNumbers = Array.from({ length: Math.max(0, ...used.map((a) => a.rn?.length ?? 0)) }, (_, i) => i + 1);
+    run.targets = [...new Map(used.map((a) => [a.target, { name: a.target, dye: a.dye, setting: settings.targets[a.target] ?? settings.targets[''] ?? null }])).values()];
+    run.analysed = used.some((a) => a.analysed);
+    if (!used.some((a) => a.rn?.length)) run.notes.push(run.wells.length ? 'noCurves' : 'empty');
+    else if (!run.analysed && !run.genotyping) run.notes.push('noAnalysis');
+    if (run.genotyping && !run.wells.some((w) => w.calls?.some((c) => Number.isFinite(c.x)))) run.notes.push('genotyping');
+    return run;
+  },
+
+  same: (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase(),
+  number: (s) => { const n = s === null || s === undefined || String(s).trim() === '' ? NaN : Number(s); return Number.isFinite(n) ? n : null; },
+  // These files can hold NaN and Infinity, which JSON does not know.
+  json(s) { return JSON.parse(s.replace(/^\uFEFF/, '').replace(/"(?:[^"\\]|\\.)*"|-?\bInfinity\b|\bNaN\b/g, (m) => (m[0] === '"' ? m : 'null'))); },
+  size(kind) { // TYPE_16X24, BLOCK_384W
+    const grid = /(\d+)X(\d+)/i.exec(kind), wells = Number(/(\d+)W/i.exec(kind)?.[1]);
+    if (grid) return [Number(grid[1]), Number(grid[2])];
+    return { 48: [6, 8], 96: [8, 12], 384: [16, 24], 3072: [48, 64] }[wells] ?? [8, 12];
+  },
+
+  // ---------- the plate ----------
+  plateXml(x) {
+    const out = { wells: new Map(), rows: 8, cols: 12, passive: '', genotyping: false, markers: [] };
+    if (!x) return out;
+    const rows = Number(Xml.text(x, 'Rows')), cols = Number(Xml.text(x, 'Columns'));
+    [out.rows, out.cols] = rows > 0 && cols > 0 && rows * cols <= 3072 ? [rows, cols] : Eds.size(Xml.text(x, 'PlateKind/Type'));
+    const passive = Xml.text(x, 'PassiveReferenceDye');
+    out.passive = /^(null|none)?$/i.test(passive) ? '' : passive;
+    const well = (i) => { if (!out.wells.has(i)) out.wells.set(i, { index: i, sample: '', omit: false, assays: [] }); return out.wells.get(i); };
+    for (const map of Xml.all(x, 'FeatureMap')) {
+      const id = Xml.text(map, 'Feature/Id'), values = Xml.all(map, 'FeatureValue');
+      if (id === 'marker-task' && values.length) out.genotyping = true;
+      for (const v of values) {
+        const i = Number(Xml.text(v, 'Index'));
+        if (id === 'sample') well(i).sample = Xml.text(v, 'Sample/Name');
+        if (id === 'marker-task') for (const d of Xml.all(v, 'MarkerTask')) {
+          const m = Xml.one(d, 'Marker'), alleles = ['Allele1', 'Allele2'].map((k) => m && Xml.one(m, k)), name = m?.kids.find((k) => k.name === 'Name')?.text.trim() ?? '', task = Eds.task(Xml.text(d, 'Task'));
+          if (!out.markers.some((x) => x.name === name)) out.markers.push({ name, alleles: alleles.map((a, k) => Xml.text(a, 'Name') || String(k + 1)), dyes: alleles.map((a) => Xml.text(a, 'Reporter')) });
+          (well(i).calls ??= []).push({ marker: name, task });
+          const { alleles: names, dyes } = out.markers.find((x) => x.name === name);
+          names.forEach((a, k) => well(i).assays.push({ target: `${name}-${a}`, dye: dyes[k], task, quantity: null }));
+        }
+        if (id === 'detector-task') for (const d of Xml.all(v, 'DetectorTask')) {
+          well(i).assays.push({ target: Xml.text(d, 'Detector/Name'), dye: Xml.text(d, 'Detector/Reporter'), task: Eds.task(Xml.text(d, 'Task')), quantity: Eds.number(Xml.text(d, 'Concentration')) });
+        }
+      }
+    }
+    for (const w of Xml.all(Xml.one(x, 'Wells') ?? { kids: [] }, 'Well')) if (Xml.text(w, 'IsOmit') === 'true') { const i = Number(Xml.text(w, 'Index')); if (out.wells.has(i)) out.wells.get(i).omit = true; }
+    return out;
+  },
+  plateJson(j) {
+    const [rows, cols] = Eds.size(j.blockType ?? ''), dye = new Map((j.targets ?? []).map((t) => [t.name, t.reporter ?? '']));
+    const quantity = new Map((j.samples ?? []).map((s) => [s.name, s.quantity]));
+    return { rows, cols, passive: /^(null|none)?$/i.test(j.passiveReference ?? '') ? '' : j.passiveReference, genotyping: false,
+      wells: new Map((j.wells ?? []).map((w) => [w.index, { index: w.index, sample: w.sampleName ?? '', omit: !!w.omitted,
+        assays: (w.targetAssignments ?? []).map((t) => ({ target: t.targetName ?? '', dye: dye.get(t.targetName) ?? '', task: Eds.task(t.task), quantity: Eds.number(t.quantity) || Eds.number(quantity.get(w.sampleName)) || null })) }])) };
+  },
+  // how the software writes a genotype: homozygous allele 1, heterozygous, homozygous allele 2, negative control, undetermined
+  CALLS: { 1: '11', 2: '12', 3: '22', 0: 'NTC', '-1': 'none' },
+  task: (s) => { const k = String(s ?? '').toUpperCase(); return ['NTC', 'STANDARD'].includes(k) ? k : 'UNKNOWN'; },
+
+  // ---------- the temperature program ----------
+  methodXml(x) {
+    const stages = x ? Xml.all(x, 'TCStage').map((s) => {
+      const flag = Xml.text(s, 'StageFlag');
+      return { kind: flag === 'CYCLING' ? 'cycling' : /DISSOC|MELT/.test(flag) ? 'melt' : 'hold', repeat: Number(Xml.text(s, 'NumOfRepetitions')) || 1,
+        steps: Xml.all(s, 'TCStep').map((p) => ({ temp: Number(Xml.text(p, 'Temperature')), time: Number(Xml.text(p, 'HoldTime')), read: Number(Xml.text(p, 'CollectionFlag')) > 0 })) };
+    }) : [];
+    return { stages, volume: Eds.number(Xml.text(x, 'SampleVolume')), cycles: Eds.cycles(stages) };
+  },
+  methodJson(j) {
+    const stages = (j.stages ?? []).map((s) => {
+      const steps = (s.steps ?? []).map((p) => { const c = p.hold?.collectionProfile ?? p.ramp?.collectionProfile; return { temp: p.ramp?.temperature ?? NaN, time: p.hold?.duration ?? 0, read: !!c, melt: /MELT/.test(c?.processing ?? '') }; });
+      const melt = /MELT|DISSOC/i.test(s.type ?? '') || steps.some((p) => p.melt);
+      return { kind: melt ? 'melt' : (s.repeat ?? 1) > 1 ? 'cycling' : 'hold', repeat: s.repeat ?? 1, steps };
+    });
+    return { stages, volume: Eds.number(j.sampleVolume), cycles: Eds.cycles(stages) };
+  },
+  // the longest cycling stage in which the instrument reads
+  cycles: (stages) => Math.max(0, ...stages.filter((s) => s.kind === 'cycling' && s.steps.some((p) => p.read)).map((s) => s.repeat)),
+
+  // ---------- the signal ----------
+  list: (s) => s.replace(/[[\]\s]+/g, ' ').trim().split(/[ ,]+/).map(Number),
+  signalXml(text) {
+    const x = Xml.parse(text), points = [...Xml.text(x, 'CollectionPoints').matchAll(/Stg:(\d+) Cyc:(\d+) Stp:(\d+) Pt:(\d+)/g)].map((m) => ({ stage: +m[1], cycle: +m[2], step: +m[3], point: +m[4] }));
+    const n = points.length, wells = new Map(), temps = Xml.text(x, 'SampleTemperatures').split(/\s+/).map(Number);
+    const names = new Map(Xml.all(x, 'DyeData').map((d) => [Number(d.attrs.WellIndex), Xml.text(d, 'DyeList').replace(/[[\]]/g, '').split(',').map((s) => s.trim()).filter(Boolean)]));
+    for (const s of Xml.all(x, 'SignalData')) {
+      const i = Number(s.attrs.WellIndex), rows = Xml.all(s, 'CycleData');
+      wells.set(i, { dyes: Object.fromEntries((names.get(i) ?? []).flatMap((d, k) => (rows[k] ? [[d, Eds.list(rows[k].text)]] : []))), temps: temps.length >= (i + 1) * n ? temps.slice(i * n, (i + 1) * n) : null });
+    }
+    return { points, wells };
+  },
+  signalText(text, cycles) { // WELL CYCLE DYE MSE SIGNAL; the lines that start with a tab hold calibration values
+    const wells = new Map();
+    let last = -1;
+    // After the dyes of a reading comes a total without a line end, so the next record can start halfway a line.
+    for (const [, w, c, dye, signal] of text.matchAll(/(?:^|\t)(\d+)\t(\d+)\t([A-Za-z][^\t\r\n]*)\t[^\t\r\n]*\t([^\t\r\n]+)/gm)) {
+      if (!wells.has(+w)) wells.set(+w, { dyes: {}, temps: null });
+      (wells.get(+w).dyes[dye] ??= [])[+c] = Number(signal);
+      last = Math.max(last, +c);
+    }
+    const n = cycles > 0 ? Math.min(cycles, last + 1) : last + 1; // readings after the last cycle belong to the melt curve
+    return { points: Array.from({ length: n }, (_, i) => ({ stage: 0, cycle: i + 1, step: 1, point: 1 })), wells };
+  },
+  signalJson(j) {
+    return { points: j.collectionPoints ?? [], wells: new Map((j.wellData ?? []).map((w) => [w.wellIndex, { temps: w.temperatures ?? null, dyes: Object.fromEntries((w.dyeData ?? []).map((d) => [d.dyeName, (d.fluorescences ?? []).map((n) => n ?? NaN)])) }])) };
+  },
+  // Which readings are the amplification curve, and which are the melt curve?
+  choose(points, stages, settings) {
+    const groups = new Map();
+    points.forEach((p, i) => { if (stages[p.stage - 1]?.kind === 'melt') return; const k = `${p.stage}/${p.step}/${p.point}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
+    const list = [...groups.values()].filter((g) => g.length > 1);
+    const wanted = list.find((g) => { const p = points[g[0]]; return p.stage === settings.stage && (!settings.step || p.step === settings.step) && (!settings.point || p.point === settings.point); });
+    const amp = wanted ?? list.sort((a, b) => b.length - a.length)[0] ?? [];
+    const last = points.reduce((m, p) => (stages[p.stage - 1]?.kind === 'melt' ? Math.max(m, p.stage) : m), 0);
+    // a single reading before and after the cycles, as in genotyping runs
+    const alone = points.flatMap((p, i) => (stages[p.stage - 1]?.kind === 'hold' ? [i] : [])), from = points[amp[0]]?.stage ?? Infinity;
+    const before = alone.filter((i) => points[i].stage < from), after = alone.filter((i) => points[i].stage > from);
+    if (!amp.length) { after.push(...before.splice(-1)); } // only readings at rest: the last one is the end
+    return { amp, pre: before.pop() ?? null, post: after.pop() ?? null, melt: points.flatMap((p, i) => (last && p.stage === last ? [i] : [])) };
+  },
+
+  // ---------- what the instrument software wrote ----------
+  settings(x) { // thresholds that a person set by hand, and which stage was analysed
+    const out = { targets: {}, stage: 0, step: 0, point: 0, reference: '', control: '' };
+    for (const s of x ? Xml.all(x, 'JaxbAnalysisSettings') : []) {
+      const type = Xml.text(s, 'Type').split('.').pop(), v = {};
+      for (const p of Xml.all(s, 'JaxbSettingValue')) v[Xml.text(p, 'Name')] = Xml.one(p, 'JaxbValueItem')?.kids[0]?.text.trim() ?? '';
+      if (type === 'IDataSelectSettings') Object.assign(out, { stage: +v.StageNum || 0, step: +v.StepNum || 0, point: +v.PointNum || 0 });
+      if (type === 'IDDCtAnalysisSettings') Object.assign(out, { reference: v.EndogenousControl ?? '', control: v.Calibrator ?? '' });
+      if (type === 'IDetectorSettings' && v.AutoCt === 'false' && Eds.number(v.Threshold) > 0) out.targets[!v.ObjectName || v.ObjectName.endsWith('DEFAULT_SETTINGS') ? '' : v.ObjectName] = Number(v.Threshold);
+    }
+    return out;
+  },
+  resultText(text) { // analysis_result.txt and meltcuve_result.txt: a line per well and target, followed by lines with its curve
+    const out = [];
+    let head = null, r = null;
+    for (const line of text.split(/\r?\n/)) {
+      const c = line.split('\t'), curve = () => c.slice(1).filter((s) => s.trim() !== '').map(Number);
+      if (c[0] === 'Well') { head = new Map(c.map((n, i) => [n.trim(), i])); continue; }
+      if (!head) continue;
+      if (/^\d+$/.test(c[0])) {
+        const get = (k) => c[head.get(k)]?.trim() ?? '';
+        r = { well: +c[0], sample: get('Sample Name'), target: get('Detector'), cq: Eds.number(get('Ct')), analysed: head.has('Ct'), genotyping: head.has('Call'), tm: head.has('Tm') ? get('Tm').split(',').map(Eds.number).filter((n) => n !== null) : undefined };
+        if (r.genotyping) Object.assign(r, { marker: get('Marker Name'), task: Eds.task(get('Task')), call: Eds.CALLS[get('Call')] ?? null, x: Eds.number(get('RnX')), y: Eds.number(get('RnY')), confidence: Eds.number(get('Confidence')), method: get('Method') });
+        out.push(r);
+      } else if (r) {
+        const melt = () => (r.melt ??= { t: [], f: [] });
+        if (c[0] === 'Rn values') { if (head.has('Tm')) melt().f = curve(); else r.rn = curve(); }
+        if (c[0] === 'Delta Rn values') { if (head.has('Tm')) melt().d = curve(); else r.drn = curve(); }
+        // the columns of this line have no names; these are ΔCt, RQ, the lowest and highest RQ, and ΔΔCt
+        if (c[0] === 'DDCT Values' && Eds.number(c[12]) !== null) { const [dcq, rq, lo, hi, ddcq] = [8, 12, 13, 14, 16].map((k) => Eds.number(c[k])); r.rq = { dcq, rq, lo, hi, ddcq }; }
+        if (c[0] === 'Sample Temperatures') melt().t = curve();
+        if (c[0] === 'Delta Rn Sample Temperatures') melt().dt = curve();
+      }
+    }
+    return out;
+  },
+  resultJson(j) {
+    const nums = (a) => (Array.isArray(a) && a.length ? a.map((n) => n ?? NaN) : undefined);
+    return (j.wellResults ?? []).flatMap((w) => (w.reactionResults ?? []).map((r) => {
+      const a = r.amplificationResult, m = r.meltResult ?? r.meltCurveResult, tm = m?.tm ?? m?.tms ?? m?.meltTemperatures;
+      return { well: w.wellIndex, sample: w.sampleName ?? '', target: r.targetName ?? '', omit: !!(w.omitted || r.omitted), cq: Eds.number(a?.cq ?? a?.ct), analysed: !!a, threshold: Eds.number(a?.ctThreshold), rn: nums(a?.rn), drn: nums(a?.deltaRn),
+        tm: tm === undefined || tm === null ? undefined : [tm].flat().map((n) => Eds.number(n?.value ?? n)).filter((n) => n !== null) };
+    }));
+  },
+};
+globalThis.Eds = Eds;
+globalThis.Zip = Zip;
+</script>
+<script>
+'use strict';
+// Baseline, threshold, Cq, melt curve and standard curve, without anything from the screen.
+const Calc = {
+  wellName: (i, cols) => { let r = Math.floor(i / cols), s = ''; do { s = String.fromCharCode(65 + (r % 26)) + s; r = Math.floor(r / 26) - 1; } while (r >= 0); return s + ((i % cols) + 1); },
+  median(list) { const s = list.filter(Number.isFinite).sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; },
+  line(x, y) { // least squares; sd is the spread of the points around the line
+    const n = x.length, mx = x.reduce((a, b) => a + b, 0) / n, my = y.reduce((a, b) => a + b, 0) / n;
+    let xx = 0, xy = 0, yy = 0;
+    for (let i = 0; i < n; i++) { xx += (x[i] - mx) ** 2; xy += (x[i] - mx) * (y[i] - my); yy += (y[i] - my) ** 2; }
+    const slope = xx ? xy / xx : 0, rest = Math.max(0, yy - slope * xy);
+    return { slope, at0: my - slope * mx, sd: n > 2 ? Math.sqrt(rest / (n - 2)) : 0, r2: yy ? 1 - rest / yy : 0 };
+  },
+  // Where does the curve go through the threshold for good? A curve that ends below it has no Cq.
+  crossing(cycles, y, threshold) {
+    let i = y.length - 1;
+    if (!(y[i] >= threshold)) return null;
+    while (i > 0 && y[i - 1] >= threshold) i--;
+    if (!i || !Number.isFinite(y[i - 1])) return null;
+    const [a, b, c] = y[i - 1] > 0 ? [y[i - 1], y[i], threshold].map(Math.log) : [y[i - 1], y[i], threshold]; // growth is a straight line on a log scale
+    return cycles[i - 1] + (c - a) / (b - a) * (cycles[i] - cycles[i - 1]);
+  },
+  // A straight line through the cycles from 3 up to six before the bend, or a flat line if there are fewer than five.
+  baseline(cycles, rn) {
+    const line = (from, to) => {
+      const at = cycles.flatMap((c, i) => (c >= from && c <= to && Number.isFinite(rn[i]) ? [i] : [])), y = at.map((i) => rn[i]);
+      if (at.length < 3) return null;
+      const f = at.length < 5 ? { slope: 0, at0: Calc.median(y), sd: 0 } : Calc.line(at.map((i) => cycles[i]), y);
+      return { drn: rn.map((v, i) => v - f.at0 - f.slope * cycles[i]), sd: f.sd };
+    };
+    const bend = Calc.bend(cycles, rn), last = cycles[cycles.length - 1], all = line(Math.min(3, last - 2), last);
+    if (bend === null) return all;
+    const end = Math.max(3, bend - 6), fit = line(end < 5 ? 1 : 3, end);
+    return !fit || Math.max(...fit.drn.filter(Number.isFinite)) < 10 * fit.sd ? all : fit; // nothing rises: the whole curve is baseline
+  },
+  // The cycle at which the curve bends upward the most: the peak of the second derivative, each over five readings.
+  bend(cycles, y) {
+    let best = -Infinity, at = null;
+    for (let i = 2; i < y.length - 2; i++) { const d = 2 * y[i - 2] - y[i - 1] - 2 * y[i] - y[i + 1] + 2 * y[i + 2]; if (d > best) { best = d; at = cycles[i]; } }
+    return at;
+  },
+  // Fills in drn, cq and mean values. own: thresholds typed by the person, by target.
+  analyse(run, own = {}) {
+    const cycles = run.cycleNumbers, of = new Map(run.targets.map((g) => [g.name, []]));
+    for (const w of run.wells) for (const a of w.assays) {
+      of.get(a.target).push(a);
+      a.omit = w.omit;
+      if (!a.rn?.length) { a.curve = null; continue; }
+      if (a.drn?.length) { a.curve = a.drn; a.sd = null; continue; }
+      const b = Calc.baseline(cycles, a.rn);
+      a.curve = b?.drn ?? null;
+      a.sd = b?.sd ?? null;
+    }
+    for (const g of run.targets) {
+      const all = of.get(g.name).filter((a) => a.curve && !a.omit);
+      [g.threshold, g.source] = own[g.name] > 0 ? [own[g.name], 'own'] : Calc.threshold(cycles, all, g);
+      for (const a of of.get(g.name)) a.cq = a.curve && g.threshold ? Calc.crossing(cycles, a.curve, g.threshold) : null;
+    }
+    // replicates: the same sample, target and quantity; omitted wells do not count
+    const groups = new Map(), best = (a) => (run.analysed ? a.fileCq : a.cq) ?? null;
+    for (const w of run.wells) for (const a of w.assays) {
+      a.group = JSON.stringify([w.sample, a.target, a.task, a.task === 'STANDARD' ? a.quantity : null]);
+      if (!groups.has(a.group)) groups.set(a.group, []);
+      if (!w.omit && w.sample && best(a) !== null) groups.get(a.group).push(best(a));
+    }
+    for (const w of run.wells) for (const a of w.assays) {
+      const v = groups.get(a.group), mean = v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+      Object.assign(a, { n: v.length, mean, spread: v.length > 1 ? Math.sqrt(v.reduce((s, x) => s + (x - mean) ** 2, 0) / (v.length - 1)) : null });
+    }
+    for (const g of run.targets) {
+      const s = of.get(g.name).filter((a) => a.task === 'STANDARD' && a.quantity > 0 && !a.omit && best(a) !== null);
+      g.standard = null;
+      if (new Set(s.map((a) => a.quantity)).size >= 3) {
+        const fit = Calc.line(s.map((a) => Math.log10(a.quantity)), s.map(best));
+        g.standard = { slope: fit.slope, r2: fit.r2, efficiency: fit.slope < 0 ? (10 ** (-1 / fit.slope) - 1) * 100 : null, n: s.length };
+      }
+      g.ntc = of.get(g.name).filter((a) => a.task === 'NTC' && !a.omit && best(a) !== null).length;
+      g.wells = of.get(g.name).length;
+    }
+    return run;
+  },
+  threshold(cycles, assays, target) {
+    const stored = Calc.median(assays.map((a) => a.fileThreshold).filter((n) => n > 0));
+    if (stored) return [stored, 'file'];
+    if (target.setting > 0) return [target.setting, 'file'];
+    // The software chose it and did not write it down: read the height of its own curves at its own Cq.
+    const heights = assays.filter((a) => a.fileCq && a.drn?.length).map((a) => {
+      const i = cycles.findLastIndex((c) => c <= a.fileCq), f = a.fileCq - cycles[i], p = a.drn[i], q = a.drn[i + 1];
+      return p > 0 && q > 0 ? p * (q / p) ** f : NaN;
+    }).filter(Number.isFinite);
+    const mid = Calc.median(heights);
+    if (mid && Calc.median(heights.map((h) => Math.abs(h / mid - 1))) < 0.1) return [mid, 'derived'];
+    if (cycles.length < 10) return [null, 'none']; // too short to tell growth from noise
+    // Otherwise ten times the noise of the baseline, but at least 2% of the highest curve so that drift does not count as growth.
+    const sd = Calc.median(assays.map((a) => a.sd ?? Calc.baseline(cycles, a.curve)?.sd)), top = Math.max(0, ...assays.flatMap((a) => a.curve.filter(Number.isFinite)));
+    return sd === null || !top ? [null, 'none'] : [Math.max(10 * sd, 0.02 * top), 'auto'];
+  },
+  // The t value that leaves (1 - level) outside on both sides, for a whole number of degrees of freedom.
+  student(df, level = 0.95) {
+    const inside = (a) => { // the chance between -t and t, with a = atan(t / √df)
+      const s = Math.sin(a), c = Math.cos(a), odd = df % 2;
+      let term = odd ? c : 1, sum = df === 1 ? 0 : term;
+      for (let k = odd ? 3 : 2; k < df; k += 2) { term *= c * c * (k - 1) / k; sum += term; }
+      return odd ? 2 / Math.PI * (a + s * sum) : s * sum;
+    };
+    let lo = 0, hi = Math.PI / 2;
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (inside(mid) < level) lo = mid; else hi = mid; }
+    return Math.tan(lo) * Math.sqrt(df);
+  },
+  // Relative expression per sample and target. refs: names of the reference targets, control: the sample that gets the value 1,
+  // eff: efficiency in % by target (100 if absent). With 100% everywhere this is 2^-ΔΔCq, otherwise the method of Pfaffl.
+  expression(run, refs, control, eff = {}) {
+    const best = (a) => (run.analysed ? a.fileCq : a.cq) ?? null, groups = new Map(), samples = [], names = refs.filter((r) => run.targets.some((g) => g.name === r));
+    for (const w of run.wells) for (const a of w.assays) {
+      if (w.omit || !w.sample || a.task !== 'UNKNOWN') continue;
+      if (!samples.includes(w.sample)) samples.push(w.sample);
+      const k = JSON.stringify([w.sample, a.target]);
+      if (!groups.has(k)) groups.set(k, { all: 0, v: [], file: null });
+      const g = groups.get(k);
+      g.all++;
+      g.file ??= a.fileRq ?? null;
+      if (best(a) !== null) g.v.push(best(a) * Math.log2(1 + (eff[a.target] ?? 100) / 100)); // in doublings
+    }
+    const stats = (sample, target) => {
+      const g = groups.get(JSON.stringify([sample, target]));
+      if (!g) return null;
+      const n = g.v.length, mean = n ? g.v.reduce((a, b) => a + b, 0) / n : null;
+      return { n, all: g.all, mean, var: n > 1 ? g.v.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1) : 0, file: g.file };
+    };
+    const delta = (sample, target) => {
+      const g = stats(sample, target), r = names.map((x) => stats(sample, x));
+      if (!g) return null;
+      const out = { n: g.n, all: g.all, file: g.file, d: null, sd: null, se: null, df: 0, why: !g.n ? 'noCq' : !r.length || r.some((x) => !x?.n) ? 'noRef' : null };
+      if (out.why) return out;
+      const k = r.length, sum = (f) => r.reduce((s, x) => s + f(x), 0);
+      out.d = g.mean - sum((x) => x.mean) / k;
+      out.df = g.n + sum((x) => x.n) - 1 - k;
+      if (g.n > 1 && r.every((x) => x.n > 1)) { out.sd = Math.sqrt(g.var + sum((x) => x.var) / k ** 2); out.se = Math.sqrt(g.var / g.n + sum((x) => x.var / x.n) / k ** 2); }
+      return out;
+    };
+    return run.targets.filter((g) => !names.includes(g.name)).flatMap((g) => {
+      const zero = delta(control, g.name);
+      return samples.flatMap((sample) => {
+        const s = delta(sample, g.name);
+        if (!s) return [];
+        const why = s.why ?? (zero?.d === null || !zero ? 'noControl' : null), dd = why ? null : s.d - zero.d, t = s.se !== null ? Calc.student(s.df) * s.se : null;
+        return [{ sample, target: g.name, n: s.n, all: s.all, dcq: s.d, sd: s.sd, why, ddcq: dd, rq: why ? null : 2 ** -dd, lo: why || t === null ? null : 2 ** (-dd - t), hi: why || t === null ? null : 2 ** (-dd + t), file: s.file }];
+      });
+    });
+  },
+  // Genotypes from the signal of both alleles. The angle of a well in the graph, 0° for only allele 1 and 90° for only allele 2, decides.
+  // own: { [marker]: { cut, low, high } }, limits typed by the person.
+  genotypes(run, own = {}) {
+    const EDGE = 3; // a well this close to a limit, in degrees, gets no genotype
+    for (const m of run.markers) {
+      const list = run.wells.flatMap((w) => (w.calls ?? []).filter((c) => c.marker === m.name).map((c) => ({ w, c })));
+      for (const { c } of list) {
+        const ok = Number.isFinite(c.x) && Number.isFinite(c.y), x = Math.max(0, c.x), y = Math.max(0, c.y);
+        c.signal = ok ? Math.hypot(x, y) : null;
+        c.angle = ok && c.signal ? Math.atan2(y, x) * 180 / Math.PI : null;
+      }
+      const use = list.filter(({ w, c }) => !w.omit && c.signal !== null), blank = Calc.median(use.filter(({ c }) => c.task === 'NTC').map(({ c }) => c.signal)), top = Math.max(0, ...use.map(({ c }) => c.signal));
+      const o = own[m.name] ?? {};
+      Object.assign(m, { blank, auto: Math.max(3 * (blank ?? 0), 0.2 * top), low: o.low ?? 22.5, high: o.high ?? 67.5 });
+      m.cut = o.cut ?? m.auto;
+      for (const { c } of list) {
+        const near = [m.low, m.high].some((v) => Math.abs(c.angle - v) < EDGE);
+        c.call = c.task === 'NTC' ? 'NTC' : c.angle === null || c.signal < m.cut || near ? 'none' : c.angle < m.low ? '11' : c.angle > m.high ? '22' : '12';
+      }
+      m.weak = use.some(({ c }) => c.task !== 'NTC') && !use.some(({ c }) => c.task !== 'NTC' && c.signal >= m.cut);
+      m.dirty = use.filter(({ c }) => c.task === 'NTC' && c.signal >= m.cut).length;
+      m.stored = list.some(({ c }) => c.fileCall);
+      // the same sample with different genotypes
+      for (const key of ['fileCall', 'call']) {
+        const seen = new Map(), real = (c) => ['11', '12', '22'].includes(c[key]);
+        for (const { w, c } of use) if (w.sample && real(c)) seen.set(w.sample, (seen.get(w.sample) ?? new Set()).add(c[key]));
+        for (const { w, c } of list) c[key === 'call' ? 'clash' : 'fileClash'] = !w.omit && real(c) && seen.get(w.sample)?.size > 1;
+      }
+    }
+    return run;
+  },
+  genotypeName: (m, call) => ({ 11: `${m.alleles[0]}/${m.alleles[0]}`, 12: m.alleles.join('/'), 22: `${m.alleles[1]}/${m.alleles[1]}` }[call] ?? null),
+  // The melt curve as -dF/dT. The one from the file is used if it is there.
+  derivative(m) {
+    if (m.d?.length && m.dt?.length === m.d.length) return { t: m.dt, d: m.d };
+    const p = m.t.map((t, i) => [t, m.f[i]]).filter(([t, f]) => Number.isFinite(t) && Number.isFinite(f)).sort((a, b) => a[0] - b[0]), t = [], d = [];
+    for (let i = 2; i < p.length - 2; i++) { const s = p.slice(i - 2, i + 3); t.push(p[i][0]); d.push(-Calc.line(s.map((x) => x[0]), s.map((x) => x[1])).slope); }
+    return { t, d };
+  },
+};
+globalThis.Calc = Calc;
+</script>
+<script>
+'use strict';
+// Draws the graph as SVG text, for the screen as well as for a saved figure.
+const Figure = {
+  esc: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''),
+  ticks(lo, hi, n) {
+    const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find((m) => m * p >= raw * 0.999) * p, out = [];
+    for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) out.push(i * step);
+    return out;
+  },
+  // lines: [{ x, y, color, id }]   marks: [{ y, color, text }] horizontal dashed lines   legend: [[color, name]]
+  // colors: { surface, ink, dim, grid }   format: number to text
+  draw({ width, height, lines, marks = [], legend = [], xName, yName, log = false, floor = null, colors, font, format, whole = false }) {
+    const { esc } = Figure, rows = [[]];
+    let used = 0;
+    for (const [color, name] of legend) { // names next to each other, on a new line when the line is full
+      const label = name.length > 28 ? name.slice(0, 27) + '…' : name, w = 44 + label.length * 8;
+      if (used + w > width - 70 && rows[rows.length - 1].length) { rows.push([]); used = 0; }
+      rows[rows.length - 1].push([color, label, used]);
+      used += w;
+    }
+    const top = (legend.length ? rows.length * 20 + 12 : 14), left = 64, right = width - 16, bottom = height - 46;
+    const xs = lines.flatMap((l) => l.x).filter(Number.isFinite), ys = [...lines.flatMap((l) => l.y), ...marks.map((m) => m.y)].filter((v) => Number.isFinite(v) && (!log || v > 0));
+    let x0 = 0, x1 = 1, y0 = 0, y1 = 1;
+    for (const [i, v] of xs.entries()) { x0 = i ? Math.min(x0, v) : v; x1 = i ? Math.max(x1, v) : v; }
+    for (const [i, v] of ys.entries()) { y0 = i ? Math.min(y0, v) : v; y1 = i ? Math.max(y1, v) : v; }
+    if (x1 <= x0) x1 = x0 + 1;
+    if (y1 <= y0) y1 = y0 + (Math.abs(y0) || 1);
+    if (log) { y0 = Math.max(y0, floor ?? y1 / 1e4); y1 *= 1.3; if (y1 / y0 < 10) y0 = y1 / 10; } else { const pad = (y1 - y0) * 0.05; y1 += pad; y0 = y0 >= 0 && y0 < y1 * 0.3 ? 0 : y0 - pad; }
+    const u = log ? Math.log10 : (v) => v, X = (v) => left + (v - x0) / (x1 - x0) * (right - left), Y = (v) => bottom - (u(v) - u(y0)) / (u(y1) - u(y0)) * (bottom - top);
+    const yt = log ? Array.from({ length: Math.floor(Math.log10(y1)) - Math.ceil(Math.log10(y0)) + 1 }, (_, i) => 10 ** (Math.ceil(Math.log10(y0)) + i)) : Figure.ticks(y0, y1, 6);
+    const xt = Figure.ticks(x0, x1, Math.max(3, Math.min(10, (right - left) / 60))).filter((v) => !whole || Number.isInteger(v));
+    const points = lines.map((l) => l.x.map((v, i) => (Number.isFinite(v) && Number.isFinite(l.y[i]) && (!log || l.y[i] > 0) ? [X(v), Y(l.y[i])] : null)));
+    const path = (p) => { let s = '', on = false; for (const q of p) { if (q) s += `${on ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`; on = !!q; } return s; };
+    const text = (x, y, s, more = '') => `<text x="${x}" y="${y}" fill="${colors.dim}" ${more}>${esc(s)}</text>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${esc(font)}" font-size="13">
+<rect width="${width}" height="${height}" fill="${colors.surface}"/><defs><clipPath id="area"><rect x="${left}" y="${top - 4}" width="${right - left}" height="${bottom - top + 4}"/></clipPath></defs>
+${rows.flatMap((r, k) => r.map(([c, s, x]) => `<path d="M${left + x} ${13 + k * 20}h18" stroke="${c}" stroke-width="3"/><text x="${left + x + 24}" y="${17.5 + k * 20}" fill="${colors.ink}">${esc(s)}</text>`)).join('')}
+${yt.map((v) => `<path d="M${left} ${Y(v).toFixed(1)}H${right}" stroke="${colors.grid}"/>${text(left - 8, (Y(v) + 4.5).toFixed(1), format(v), 'text-anchor="end"')}`).join('')}
+${xt.map((v) => text(X(v).toFixed(1), bottom + 19, format(v), 'text-anchor="middle"')).join('')}
+<path d="M${left} ${bottom}H${right}" stroke="${colors.dim}"/>${text((left + right) / 2, height - 7, xName, 'text-anchor="middle"')}${text(0, 0, yName, `text-anchor="middle" transform="translate(14 ${(top + bottom) / 2}) rotate(-90)"`)}
+<g clip-path="url(#area)" fill="none" stroke-linejoin="round" stroke-width="${lines.length > 150 ? 1.2 : 2}">${lines.map((l, i) => `<path data-id="${l.id}" d="${path(points[i])}" stroke="${l.color}"/>`).join('')}</g>
+${marks.map((m) => `<path d="M${left} ${Y(m.y).toFixed(1)}H${right}" stroke="${m.color}" stroke-width="1.5" stroke-dasharray="7 5"/><text x="${left + 6}" y="${(Y(m.y) - 6).toFixed(1)}" fill="${colors.ink}">${esc(m.text)}</text>`).join('')}
+</svg>`;
+    // the point closest to the pointer
+    const near = (px, py) => { let best = null, d = 900; points.forEach((p, i) => p.forEach((q, k) => { if (!q) return; const e = (q[0] - px) ** 2 + (q[1] - py) ** 2; if (e < d) { d = e; best = { line: i, point: k, x: q[0], y: q[1] }; } })); return best; };
+    return { svg, near, path: (i) => path(points[i]) };
+  },
+  open: (width, height, colors, font) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${Figure.esc(font)}" font-size="13"><rect width="${width}" height="${height}" fill="${colors.surface}"/>`,
+  // a filled dot, a ring for 'ring' and a cross for 'cross'
+  spot: (x, y, color, shape, colors) => (shape === 'cross' ? `<path d="M${(x - 4.5).toFixed(1)} ${(y - 4.5).toFixed(1)}l9 9m0 -9l-9 9" stroke="${color}" stroke-width="2.2" fill="none"/>`
+    : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${shape ? colors.surface : color}" stroke="${shape ? color : colors.surface}" stroke-width="${shape ? 2 : 1}"/>`),
+  legend(list, left, width, colors) { // dots with names, on a new line when the line is full
+    let x = 0, y = 0, svg = '';
+    for (const [color, name, shape] of list) {
+      const label = name.length > 28 ? name.slice(0, 27) + '…' : name, w = 36 + label.length * 8;
+      if (x && x + w > width - left - 10) { x = 0; y++; }
+      svg += `${Figure.spot(left + x + 6, 13 + y * 20, color, shape, colors)}<text x="${left + x + 17}" y="${17.5 + y * 20}" fill="${colors.ink}">${Figure.esc(label)}</text>`;
+      x += w;
+    }
+    return { svg, height: list.length ? y * 20 + 34 : 14 };
+  },
+  // Genotyping: a point per well. points: [{ x, y, color, shape }]   rays: angles in degrees   cut: the least signal
+  scatter({ width, height, points, rays, cut, legend, xName, yName, colors, font, format }) {
+    const { esc } = Figure, names = Figure.legend(legend, 64, width, colors), top = names.height, left = 64, right = width - 16, bottom = height - 46;
+    const lim = (k) => { const v = points.map((p) => p[k]).filter(Number.isFinite), hi = Math.max(cut || 0, ...v) * 1.06 || 1; return [Math.min(0, ...v) * 1.06, hi]; };
+    const [x0, x1] = lim('x'), [y0, y1] = lim('y'), X = (v) => left + (v - x0) / (x1 - x0) * (right - left), Y = (v) => bottom - (v - y0) / (y1 - y0) * (bottom - top);
+    const text = (x, y, s, more = '') => `<text x="${x}" y="${y}" fill="${colors.dim}" ${more}>${esc(s)}</text>`, far = Math.hypot(x1, y1), at = (r, deg) => `${X(r * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${Y(r * Math.sin(deg * Math.PI / 180)).toFixed(1)}`;
+    const dash = `fill="none" stroke="${colors.dim}" stroke-width="1.3" stroke-dasharray="6 5"`, spots = points.map((p) => (Number.isFinite(p.x) && Number.isFinite(p.y) ? [X(p.x), Y(p.y)] : null));
+    const svg = `${Figure.open(width, height, colors, font)}<defs><clipPath id="area"><rect x="${left}" y="${top - 6}" width="${right - left + 6}" height="${bottom - top + 12}"/></clipPath></defs>${names.svg}
+${Figure.ticks(y0, y1, 6).map((v) => `<path d="M${left} ${Y(v).toFixed(1)}H${right}" stroke="${colors.grid}"/>${text(left - 8, (Y(v) + 4.5).toFixed(1), format(v), 'text-anchor="end"')}`).join('')}
+${Figure.ticks(x0, x1, 6).map((v) => `<path d="M${X(v).toFixed(1)} ${top}V${bottom}" stroke="${colors.grid}"/>${text(X(v).toFixed(1), bottom + 19, format(v), 'text-anchor="middle"')}`).join('')}
+${text((left + right) / 2, height - 7, xName, 'text-anchor="middle"')}${text(0, 0, yName, `text-anchor="middle" transform="translate(14 ${(top + bottom) / 2}) rotate(-90)"`)}
+<g clip-path="url(#area)">${rays.map((a) => `<path d="M${at(cut, a)}L${at(far, a)}" ${dash}/>`).join('')}<path d="${Array.from({ length: 31 }, (_, i) => (i ? 'L' : 'M') + at(cut, i * 3)).join('')}" ${dash}/>
+${points.map((p, i) => (spots[i] ? Figure.spot(...spots[i], p.color, p.shape, colors) : '')).join('')}</g></svg>`;
+    const near = (px, py) => { let best = null, d = 400; spots.forEach((q, i) => { if (!q) return; const e = (q[0] - px) ** 2 + (q[1] - py) ** 2; if (e < d) { d = e; best = { line: i, point: 0, x: q[0], y: q[1] }; } }); return best; };
+    return { svg, near, path: () => '' };
+  },
+  // Relative expression: bars that start at 1 on a scale of doublings. groups: [{ name, bars: [{ v, lo, hi, color }] }]
+  bars({ width, height, groups, legend, yName, colors, font, format }) {
+    const { esc } = Figure, left = 84, names = Figure.legend(legend, left, width, colors), n = Math.max(1, ...groups.map((g) => g.bars.length)), step = Math.max(n * 14 + 14, 34);
+    width = Math.max(width, left + 16 + groups.length * step);
+    const long = Math.max(0, ...groups.map((g) => Math.min(18, g.name.length))), slot = (width - left - 16) / groups.length, tilt = long * 7.5 > slot - 6;
+    const top = names.height, bottom = height - (tilt ? 22 + long * 5.2 : 34), all = groups.flatMap((g) => g.bars.map((b) => b.v)).filter((v) => v > 0), l2 = all.map(Math.log2);
+    // An uncertain result can have a range of thousands; that must not flatten the bars, so a range may run off the scale.
+    const ends = groups.flatMap((g) => g.bars.flatMap((b) => [b.lo, b.hi])).filter((v) => v > 0).map(Math.log2), lo0 = Math.min(-1, ...l2), hi0 = Math.max(1, ...l2);
+    const lo = Math.floor(Math.max(lo0 - 2, Math.min(lo0, ...ends))), hi = Math.ceil(Math.min(hi0 + 2, Math.max(hi0, ...ends))), Y = (e) => bottom - (Math.min(hi, Math.max(lo, e)) - lo) / (hi - lo) * (bottom - top);
+    const every = Math.ceil((hi - lo) / 9), ticks = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((e) => e % every === 0), w = Math.min(34, (slot - 12) / n - 2), spots = [];
+    const body = groups.map((g, i) => {
+      const mid = left + slot * (i + 0.5), from = mid - (g.bars.length * (w + 2) - 2) / 2, label = g.name.length > 18 ? g.name.slice(0, 17) + '…' : g.name;
+      return g.bars.map((b, k) => {
+        const x = from + k * (w + 2), c = x + w / 2;
+        if (!(b.v > 0)) { spots.push([c, Y(0)]); return ''; }
+        const e = Math.log2(b.v), a = Y(0), y = Y(e), h = Math.abs(a - y), r = Math.min(3, h, w / 2), s = e >= 0 ? -1 : 1;
+        spots.push([c, y]);
+        const bar = h < 1 ? `<path d="M${x.toFixed(1)} ${a.toFixed(1)}h${w.toFixed(1)}" stroke="${b.color}" stroke-width="3"/>` : `<path d="M${x.toFixed(1)} ${a.toFixed(1)}V${(y - s * r).toFixed(1)}q0 ${s * r} ${r} ${s * r}h${(w - 2 * r).toFixed(1)}q${r} 0 ${r} ${-s * r}V${a.toFixed(1)}Z" fill="${b.color}"/>`;
+        if (!(b.lo > 0)) return bar;
+        const [p, q] = [Math.log2(b.lo), Math.log2(b.hi)], cap = (v) => (v > lo && v < hi ? `M${(c - 4).toFixed(1)} ${Y(v).toFixed(1)}h8` : '');
+        return `${bar}<path d="M${c.toFixed(1)} ${Y(p).toFixed(1)}V${Y(q).toFixed(1)}${cap(p)}${cap(q)}" stroke="${colors.ink}" stroke-width="1.5" fill="none"/>`;
+      }).join('') + `<text fill="${colors.ink}" ${tilt ? `text-anchor="end" transform="translate(${(mid + 5).toFixed(1)} ${bottom + 15}) rotate(-40)"` : `x="${mid.toFixed(1)}" y="${bottom + 20}" text-anchor="middle"`}>${esc(label)}</text>`;
+    });
+    const svg = `${Figure.open(width, height, colors, font)}${names.svg}
+${ticks.map((e) => `<path d="M${left} ${Y(e).toFixed(1)}H${width - 16}" stroke="${e ? colors.grid : colors.dim}"/><text x="${left - 8}" y="${(Y(e) + 4.5).toFixed(1)}" fill="${colors.dim}" text-anchor="end">${esc(format(2 ** e))}</text>`).join('')}
+<text fill="${colors.dim}" text-anchor="middle" transform="translate(14 ${(top + bottom) / 2}) rotate(-90)">${esc(yName)}</text>${body.join('')}</svg>`;
+    return { svg, width };
+  },
+};
+globalThis.Figure = Figure;
+</script>
+<script>
+'use strict';
+// Makes an invented .eds file in the layout of QuantStudio software, so that the example goes through the same reader as a real file.
+const xml = (body) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${body}`;
+const feature = (id, plan, item) => `<FeatureMap><Feature><Id>${id}</Id><Name>${id}</Name></Feature>${plan.map((w) => `<FeatureValue><Index>${w.index}</Index><FeatureItem>${item(w)}</FeatureItem></FeatureValue>`).join('')}</FeatureMap>`;
+const tcStep = (temp, time, read) => `<TCStep><CollectionFlag>${read}</CollectionFlag><Temperature>${temp}</Temperature><HoldTime>${time}</HoldTime></TCStep>`;
+const tcStage = (flag, n, steps) => `<TCStage><StageFlag>${flag}</StageFlag><NumOfRepetitions>${n}</NumOfRepetitions>${steps}</TCStage>`;
+const experiment = (name, id, type) => xml(`<Experiment><Name>${name}</Name><RunState>COMPLETE</RunState><RunStartTime>1798360200000</RunStartTime><RunEndTime>1798365600000</RunEndTime><Type><Id>${id}</Id><Name>${type}</Name></Type><InstrumentTypeId>-</InstrumentTypeId></Experiment>`);
+const dyeXml = (index, dyes) => [`<DyeData WellIndex="${index}"><DyeList>[${Object.keys(dyes).join(', ')}]</DyeList></DyeData>`, `<SignalData WellIndex="${index}">${Object.values(dyes).map((v) => `<CycleData>[${v.map((n) => n.toFixed(1)).join(', ')}]</CycleData>`).join('')}</SignalData>`];
+const MANIFEST = 'Manifest-Version: 1.0\nImplementation-Title: Invented example\nSpecification-Version: 1.3.2\n';
+const chance = (seed) => { const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; }; return (sd) => sd * Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(2 * Math.PI * rnd()); };
+
+const Example = {
+  name: 'voorbeeld.eds',
+  targets: [{ name: 'ACTB', tm: 84.5, base: 1.97 }, { name: 'GAPDH', tm: 87, base: 1.93 }],
+  // Every well is known exactly, so test.js can compare the program with the truth.
+  plan() {
+    const wells = [];
+    Example.targets.forEach((g, half) => {
+      for (let r = 0; r < 3; r++) {
+        for (let k = 0; k < 5; k++) wells.push({ row: r + half * 4, col: k, g, sample: `ST${k + 1}`, task: 'STANDARD', quantity: 10 ** (5 - k), copies: 10 ** (5 - k) });
+        [40000, 21000, 9000, 1500, 260, 30].forEach((copies, k) => wells.push({ row: r + half * 4, col: k + 5, g, sample: `S${k + 1}`, task: 'UNKNOWN', quantity: null, copies: half ? 15000 : copies }));
+        wells.push({ row: r + half * 4, col: 11, g, sample: 'NTC', task: 'NTC', quantity: null, copies: 0, dimer: !half && r === 1 });
+      }
+    });
+    return wells.map((w) => ({ ...w, index: w.row * 12 + w.col }));
+  },
+  eds() {
+    const noise = chance(20261227);
+    const cycles = 40, limit = 0.2, temps = Array.from({ length: 71 }, (_, i) => 60 + i / 2), out = [], melt = [], signal = [];
+    for (const w of Example.plan()) {
+      const top = 4.2 + noise(0.25), start = 0.8 + noise(0.03), tm = w.dimer ? 76 : w.g.tm;
+      const mid = (w.dimer ? 40.5 : w.copies ? 39 - Math.log(w.copies) / Math.log(w.g.base) : Infinity) + noise(0.07); // where the curve is halfway
+      const rise = Array.from({ length: cycles }, (_, i) => (mid === Infinity ? 0 : top / (1 + w.g.base ** (mid - i - 1))) + noise(0.003)), rn = rise.map((v, i) => v + start + 0.002 * i);
+      const cq = mid - Math.log(top / limit - 1) / Math.log(w.g.base), at = `${w.index}\t${w.sample}\t${w.g.name}\t${w.task === 'UNKNOWN' ? 'Target' : w.task}`;
+      out.push(`${at}\t${cq < cycles ? cq.toFixed(4) : '40.0'}\t\t\t\t${w.quantity ?? ''}\t\t\t${cq < cycles ? 1 : -1}\t${cq < cycles ? 0.98 : 0}`, `Rn values\t${rn.map((v) => v.toFixed(5)).join('\t')}`, `Delta Rn values\t${rise.map((v) => v.toFixed(5)).join('\t')}`);
+      const amount = mid === Infinity ? 0.05 : top, part = (t) => 1 / (1 + Math.exp((t - tm) / 0.7)), f = temps.map((t) => 0.4 + amount * part(t) - 0.008 * (t - 60) + noise(0.002));
+      const list = temps.join('\t');
+      melt.push(`${at}\t${mid === Infinity ? '' : tm}`, `Sample Temperatures\t${list}`, `Rn values\t${f.map((v) => v.toFixed(5)).join('\t')}`, `Delta Rn Sample Temperatures\t${list}`, `Delta Rn values\t${temps.map((t) => (amount * part(t) * (1 - part(t)) / 0.7 + 0.008 + noise(0.004)).toFixed(5)).join('\t')}`);
+      const rox = rn.map(() => 30000 * (1 + noise(0.01)));
+      signal.push(dyeXml(w.index, { SYBR: rn.map((v, i) => v * rox[i]), ROX: rox }));
+    }
+    const plan = Example.plan(), setting = (n, v) => `<JaxbSettingValue><Name>${n}</Name><JaxbValueItem type="String"><StringValue>${v}</StringValue></JaxbValueItem></JaxbSettingValue>`;
+    const parts = {
+      'Manifest.mf': MANIFEST,
+      'experiment.xml': experiment('Voorbeeld / Example', 'Std', 'Standard Curve'),
+      'plate_setup.xml': xml(`<Plate><Rows>8</Rows><Columns>12</Columns>${feature('sample', plan, (w) => `<Sample><Name>${w.sample}</Name></Sample>`)}${feature('detector-task', plan, (w) => `<DetectorTaskList><DetectorTask><Task>${w.task}</Task><Concentration>${w.quantity ?? 1}</Concentration><Detector><Name>${w.g.name}</Name><Reporter>SYBR</Reporter></Detector></DetectorTask></DetectorTaskList>`)}<PassiveReferenceDye>ROX</PassiveReferenceDye></Plate>`),
+      'tcprotocol.xml': xml(`<TCProtocol><SampleVolume>20.0</SampleVolume>${tcStage('PRE_CYCLING', 1, tcStep(95, 120, 0))}${tcStage('CYCLING', cycles, tcStep(95, 5, 0) + tcStep(60, 30, 1))}${tcStage('DISSOCIATION', 1, tcStep(95, 15, 0) + tcStep(60, 60, 0) + tcStep(95, 15, 2))}</TCProtocol>`),
+      'analysis_protocol.xml': xml(`<AnalysisProtocol><JaxbAnalysisSettings><Type>com.apldbio.sds.platform.core.analysis.IDDCtAnalysisSettings</Type>${setting('EndogenousControl', 'GAPDH')}${setting('Calibrator', 'S1')}</JaxbAnalysisSettings></AnalysisProtocol>`),
+      'multicomponentdata.xml': xml(`<MulticomponentData><CollectionPoints>[${Array.from({ length: cycles }, (_, i) => `[Stg:2 Cyc:${i + 1} Stp:2 Pt:1]`).join(', ')}]</CollectionPoints>${signal.flat().join('')}</MulticomponentData>`),
+      'analysis_result.txt': `Session Name\t\nWell\tSample Name\tDetector\tTask\tCt\tAvg Ct\tCt SD\tDelta Ct\tQty\tAvg Qty\tQty SD\tAmp Status\tCq Conf\n${out.join('\n')}\n`,
+      'meltcuve_result.txt': `Session Name\t\nWell\tSample Name\tDetector\tTask\tTm\n${melt.join('\n')}\n`,
+    };
+    return Example.zip(Object.entries(parts).map(([n, s]) => [`apldbio/sds/${n}`, s]));
+  },
+  typesName: 'voorbeeld-genotypen.eds',
+  markers: [{ name: 'SNP-1', alleles: ['A', 'G'] }, { name: 'SNP-2', alleles: ['C', 'T'] }],
+  // Two markers, 22 samples in duplicate. truth: how many copies of allele 2. DNA07 has a disturbed well for SNP-1, DNA15 has one with hardly any DNA.
+  typesPlan() {
+    const letters = ['0112011210201121102110', '0012001100201000120010'];
+    return Example.markers.flatMap((m, half) => Array.from({ length: 48 }, (_, k) => {
+      const s = k >> 1, ntc = s > 21, truth = ntc ? null : Number(letters[half][s]);
+      return { index: half * 48 + k, m, sample: ntc ? 'NTC' : `DNA${String(s + 1).padStart(2, '0')}`, task: ntc ? 'NTC' : 'UNKNOWN', truth, odd: half ? '' : k === 13 ? 'shift' : k === 29 ? 'empty' : '' };
+    }));
+  },
+  types() {
+    const noise = chance(20261228), cycles = 40, plan = Example.typesPlan(), signal = [], out = [];
+    const points = [[1, 1, 1], ...Array.from({ length: cycles }, (_, i) => [3, i + 1, 2]), [4, 1, 1]];
+    for (const w of plan) {
+      const real = w.task !== 'NTC' && w.odd !== 'empty', angle = (w.odd === 'shift' ? 18 : [10, 43, 81][w.truth] ?? 50) + noise(1.2), r = real ? 2.9 + noise(0.18) : 0.13 + Math.abs(noise(0.02)), ct = 25 + noise(0.4);
+      const [x, y] = [Math.cos(angle * Math.PI / 180) * r, Math.sin(angle * Math.PI / 180) * r];
+      const path = (end, start) => points.map(([stage], i) => start + (stage === 1 ? 0 : stage === 4 ? end : end / (1 + 1.95 ** (ct + 3 - i)) + noise(0.003)));
+      const rox = points.map(() => 60000 * (1 + noise(0.01))), v = { VIC: path(x, 0.6), FAM: path(y, 0.4) };
+      signal.push(dyeXml(w.index, { FAM: v.FAM.map((n, i) => n * rox[i]), ROX: rox, VIC: v.VIC.map((n, i) => n * rox[i]) }));
+      const call = w.task === 'NTC' ? 0 : !real ? -1 : angle < 24 ? 1 : angle < 66 ? 2 : 3;
+      out.push([w.index, w.sample, call, w.m.name, w.task, x.toFixed(6), y.toFixed(6), 60000, real ? 0.98 : 1, 'Auto'].join('\t'));
+    }
+    const allele = (m, k) => `<Allele${k + 1}><Name>${m.alleles[k]}</Name><Reporter>${['VIC', 'FAM'][k]}</Reporter></Allele${k + 1}>`;
+    const parts = {
+      'Manifest.mf': MANIFEST,
+      'experiment.xml': experiment('Voorbeeld genotypen / Example genotypes', 'Gt', 'Genotyping'),
+      'plate_setup.xml': xml(`<Plate><Rows>8</Rows><Columns>12</Columns>${feature('sample', plan, (w) => `<Sample><Name>${w.sample}</Name></Sample>`)}${feature('marker-task', plan, (w) => `<MarkerTaskList><MarkerTask><Task>${w.task}</Task><Marker><Name>${w.m.name}</Name>${allele(w.m, 0)}${allele(w.m, 1)}</Marker></MarkerTask></MarkerTaskList>`)}<PassiveReferenceDye>ROX</PassiveReferenceDye></Plate>`),
+      'tcprotocol.xml': xml(`<TCProtocol><SampleVolume>10.0</SampleVolume>${tcStage('PRE_READ', 1, tcStep(60, 30, 1))}${tcStage('PRE_CYCLING', 1, tcStep(95, 600, 0))}${tcStage('CYCLING', cycles, tcStep(95, 15, 0) + tcStep(60, 60, 1))}${tcStage('POST_READ', 1, tcStep(60, 30, 1))}</TCProtocol>`),
+      'multicomponentdata.xml': xml(`<MulticomponentData><CollectionPoints>[${points.map(([s, c, p]) => `[Stg:${s} Cyc:${c} Stp:${p} Pt:1]`).join(', ')}]</CollectionPoints>${signal.flat().join('')}</MulticomponentData>`),
+      'analysis_result.txt': `Session Name\t\nWell\tSample Name\tCall\tMarker Name\tTask\tRnX\tRnY\tRef\tConfidence\tMethod\n${out.join('\n')}\n`,
+    };
+    return Example.zip(Object.entries(parts).map(([n, s]) => [`apldbio/sds/${n}`, s]));
+  },
+  zip(list) { // without compression
+    const enc = new TextEncoder(), out = [], index = [];
+    let at = 0;
+    for (const [n, s] of list) {
+      const name = enc.encode(n), data = enc.encode(s), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+      const same = (v, o) => { v.setUint16(o, 20, true); v.setUint32(o + 10, Zip.sum(data), true); v.setUint32(o + 14, data.length, true); v.setUint32(o + 18, data.length, true); v.setUint16(o + 22, name.length, true); };
+      h.setUint32(0, 0x04034b50, true); same(h, 4);
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); same(c, 6); c.setUint32(42, at, true);
+      out.push(new Uint8Array(h.buffer), name, data);
+      index.push(new Uint8Array(c.buffer), name);
+      at += 30 + name.length + data.length;
+    }
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, list.length, true); e.setUint16(10, list.length, true); e.setUint32(12, index.reduce((n, b) => n + b.length, 0), true); e.setUint32(16, at, true);
+    const all = [...out, ...index, new Uint8Array(e.buffer)], bytes = new Uint8Array(all.reduce((n, b) => n + b.length, 0));
+    let to = 0;
+    for (const b of all) { bytes.set(b, to); to += b.length; }
+    return bytes;
+  },
+};
+globalThis.Example = Example;
+</script>
+<script>
+'use strict';
+globalThis.TEXT = {
+  nl: {
+    app: 'qPCR-kijker', choose: 'Open een .eds-bestand', startTitle: 'Bekijk een qPCR-run zonder de software van het apparaat',
+    startText: 'Sleep een .eds-bestand van een QuantStudio, ViiA 7, StepOne of 7500 in dit venster. Je ziet de curve van elk putje, met Cq-waarden en smeltcurves.',
+    example: 'Open het voorbeeld', privacy: 'Het voorbeeld is verzonnen. Je eigen bestanden blijven op je computer.',
+    opened: '{name} is geopend.', busy: '{name} wordt gelezen.', notZip: '{name} is beschadigd of geen .eds-bestand.', notEds: '{name} is geen .eds-bestand van een qPCR-apparaat.', failed: '{name} kan niet worden gelezen: {why}',
+    noCurves: 'Dit bestand bevat geen uitgewerkte kleurstofsignalen, dus er zijn geen curves. De run is niet gestart, nog bezig, of alleen als camerabeelden bewaard.',
+    empty: 'Dit bestand bevat geen putjes met een monster of target.',
+    noAnalysis: 'De software van het apparaat heeft in dit bestand geen Cq per putje opgeslagen. De Cq-waarden hieronder zijn door dit programma berekend.',
+    genotyping: 'Dit is een genotyperingsrun. Het signaal per allel ontbreekt, dus de genotypen zijn niet te zien.',
+    unnamed: 'Run zonder naam', wells: '{n} putjes in gebruik van {total}', volume: '{n} µl per putje', cycles: '{n} cycli', reading: 'meting', hold: '{s} s', minutes: '{m} min', at: '{t} °C',
+    all: 'Kies alle putjes', chosen: '{n} van {total} putjes gekozen', plate: 'Plaat. Pijltjestoetsen: ander putje. Spatie: putje kiezen of loslaten. Nu: {well} {sample}',
+    plateHow: 'Klik op een putje, een letter of een cijfer, of sleep over de plaat. Met Ctrl kies je er putjes bij.',
+    view: 'Grafiek', view_drn: 'Amplificatie (ΔRn)', view_rn: 'Zonder basislijncorrectie (Rn)', view_dyes: 'Ruw signaal per kleurstof', view_melt: 'Smeltcurve (−dF/dT)',
+    colour: 'Kleur', colour_target: 'per target', colour_task: 'per taak', colour_sample: 'per monster', log: 'Logaritmisch', other: 'English', rest: 'overige',
+    cycle: 'Cyclus', drn: 'ΔRn', rn: 'Rn', signal: 'Fluorescentie', temperature: 'Temperatuur (°C)', melt: '−dF/dT', dye: 'Kleurstof', figure: 'Grafiek van {n} curves: {view}', nothing: 'Kies een putje met een curve.',
+    saveSvg: 'Figuur als SVG', savePng: 'Figuur als PNG', saveCurves: 'Curves als CSV', save: 'Resultaten als CSV',
+    targets: 'Targets en drempels', target: 'Target', wellCount: 'Putjes', threshold: 'Drempel', source: 'Herkomst van de drempel',
+    source_own: 'zelf ingevuld', source_file: 'uit het bestand', source_derived: 'afgeleid uit het bestand', source_auto: 'berekend uit de ruis', source_none: 'geen', reset: 'Herstel',
+    slope: 'Helling standaardreeks', efficiency: 'Efficiëntie', r2: 'R²', ntc: 'NTC met Cq',
+    noteFile: 'Een andere drempel verandert alleen de kolom “Cq berekend”. Gemiddelde, SD en standaardreeks gebruiken de Cq uit het bestand.', noteOwn: 'Een andere drempel verandert alle Cq-waarden, het gemiddelde, de SD en de standaardreeks.',
+    results: 'Resultaten van de gekozen putjes', well: 'Putje', sample: 'Monster', task: 'Taak', quantity: 'Hoeveelheid', fileCq: 'Cq in bestand', cq: 'Cq berekend', mean: 'Gemiddelde Cq', sd: 'SD', count: 'n', tm: 'Tm (°C)', omitted: 'Uitgesloten',
+    yes: 'ja', no: 'nee', none: 'geen', UNKNOWN: 'Onbekend', STANDARD: 'Standaard', NTC: 'NTC', outResults: '{name}-resultaten.csv', outCurves: '{name}-curves.csv', outFigure: '{name}-figuur',
+    exampleTypes: "Voorbeeld met genotypen",
+    marker: "Marker",
+    view_geno: "Genotypen (allelen tegen elkaar)",
+    fileCall: "Genotype in bestand",
+    call: "Genotype berekend",
+    noCall: "onbepaald",
+    confidence: "Betrouwbaarheid",
+    allele: "Allel {name} ({dye}), ΔRn",
+    signal1: "Signaal allel 1",
+    signal2: "Signaal allel 2",
+    angle: "Hoek {n}°, signaal {s}",
+    angleShort: "Hoek",
+    remark: "Opmerking",
+    limitLow: "Grens tot allel 1 (°)",
+    limitHigh: "Grens tot allel 2 (°)",
+    limitCut: "Minimaal signaal",
+    limitNote: "Deze grenzen bepalen alleen “Genotype berekend”. Een putje binnen 3° van een grens blijft onbepaald.",
+    ntcSignal: "NTC met signaal",
+    clashFile: "duplo’s verschillen in het bestand",
+    clashOwn: "duplo’s verschillen in de berekening",
+    weak: "Geen enkel monster komt duidelijk boven de NTC uit. Deze assay is waarschijnlijk mislukt; vertrouw de genotypen in het bestand niet zonder controle.",
+    weakNoBlank: "Geen enkel monster haalt het minimale signaal.",
+    noBlank: "Er is geen NTC voor deze marker. Een mislukte assay is dan niet te herkennen.",
+    dirty: "NTC-putjes met signaal: {n}. Mogelijk is er besmetting.",
+    clashFileList: "In het bestand krijgt hetzelfde monster verschillende genotypen: {list}.",
+    clashOwnList: "In de berekening krijgt hetzelfde monster verschillende genotypen: {list}.",
+    expression: "Relatieve expressie (ΔΔCq)",
+    control: "Controlemonster",
+    reference: "Referentiegen",
+    references: "Referentiegenen (aanvinken) en efficiëntie per target",
+    showTarget: "Toon",
+    allTargets: "alle targets",
+    fromCurve: "Efficiëntie uit de standaardreeks",
+    choice: "Kies een monster",
+    saveExpression: "Expressie als CSV",
+    expressionAsk: "Kies een controlemonster en minstens één referentiegen. Er moet ook een ander target overblijven.",
+    livak: "Berekend als 2^−ΔΔCq, met 100% efficiëntie voor elk target.",
+    withEff: "Berekend met de ingevulde efficiëntie per target (methode van Pfaffl).",
+    choiceFile: "Controle en referentie komen uit het bestand.",
+    choiceOwn: "Controle of referentie wijkt af van het bestand of staat er niet in.",
+    technical: "De strepen zijn 95%-betrouwbaarheidsintervallen van de herhalingen op deze plaat. Ze zeggen niets over het verschil tussen personen, dieren of kweken.",
+    used: "Cq’s gebruikt",
+    nOf: "{n} van {all}",
+    dcq: "ΔCq",
+    ddcq: "ΔΔCq",
+    rq: "Expressie",
+    low: "95% laag",
+    high: "95% hoog",
+    fileRq: "Expressie in bestand",
+    rqAxis: "Expressie ten opzichte van {name}",
+    noCq: "geen Cq",
+    noRef: "referentiegen zonder Cq",
+    noControl: "controlemonster zonder Cq",
+    noSpread: "geen herhalingen, dus geen interval",
+    outExpression: "{name}-expressie",
+    ddTitle: "Hoe de relatieve expressie wordt berekend",
+    ddMethod: "ΔCq is de gemiddelde Cq van het target min die van het referentiegen in hetzelfde monster. ΔΔCq is de ΔCq van het monster min die van het controlemonster. De expressie is 2^−ΔΔCq (Livak en Schmittgen, 2001). Wijkt een efficiëntie af van 100%, dan telt elke cyclus mee met die efficiëntie (Pfaffl, 2001). Bij meer referentiegenen wordt het gemiddelde van hun Cq’s gebruikt. Het interval volgt uit de SD van target en referentie samen en de t-verdeling. Uitgesloten putjes, standaarden, NTC’s en putjes zonder Cq tellen niet mee.",
+    gtTitle: "Hoe de genotypen worden berekend",
+    gtMethod: "Per allel telt het signaal na de PCR min dat ervoor, gedeeld door de passieve referentie. De hoek in de grafiek geeft de verhouding: 0° is alleen allel 1 en 90° alleen allel 2. Onder 22,5° is het monster homozygoot voor allel 1, boven 67,5° homozygoot voor allel 2, en ertussen heterozygoot. Het signaal moet minstens drie keer dat van de NTC zijn en minstens 20% van het hoogste signaal. Is er geen meting voor de PCR, dan wordt de mediaan van de eerste vijf cycli afgetrokken.",
+    methodTitle: 'Hoe de Cq wordt berekend',
+    method: 'Rn is het signaal van de kleurstof gedeeld door dat van de passieve referentie, meestal ROX. Staat ΔRn in het bestand, dan gebruikt het programma die. Anders trekt het een rechte basislijn af, van cyclus 3 tot zes cycli voor de sterkste knik in de curve. De Cq is het punt waar ΔRn de drempel voorgoed passeert, met een rechte lijn tussen twee cycli op logaritmische schaal. De drempel komt uit het bestand als hij erin staat. Koos de software hem zelf, dan wordt hij afgeleid uit de opgeslagen curves en Cq-waarden. Anders is het tien keer de ruis van de basislijn, en minstens 2% van de hoogste curve.',
+    limits: ['De kolom “Cq in bestand” is wat de software van het apparaat heeft opgeslagen. “Cq berekend” is een eigen berekening en kan een beetje afwijken.', 'Bij een afgeleide drempel is “Cq berekend” geen onafhankelijke controle van de Cq in het bestand.', 'Uitgesloten putjes tellen niet mee in het gemiddelde, de SD en de standaardreeks.', 'Bij genotypen staat wat de software opsloeg naast een eigen berekening. Die kunnen verschillen, vooral bij een zwak signaal.', 'Bedoeld voor studie en controle, niet gevalideerd voor diagnostiek of zaakonderzoek.'],
+  },
+  en: {
+    app: 'qPCR Viewer', choose: 'Open an .eds file', startTitle: 'Look at a qPCR run without the instrument software',
+    startText: 'Drag an .eds file from a QuantStudio, ViiA 7, StepOne or 7500 into this window. You see the curve of every well, with Cq values and melt curves.',
+    example: 'Open the example', privacy: 'The example is invented. Your own files stay on your computer.',
+    opened: '{name} is open.', busy: 'Reading {name}.', notZip: '{name} is damaged or not an .eds file.', notEds: '{name} is not an .eds file from a qPCR instrument.', failed: '{name} cannot be read: {why}',
+    noCurves: 'This file holds no processed dye signals, so there are no curves. The run has not started, is still going, or was only kept as camera images.',
+    empty: 'This file holds no wells with a sample or target.',
+    noAnalysis: 'The instrument software stored no Cq per well in this file. The Cq values below were calculated by this program.',
+    genotyping: 'This is a genotyping run. The signal per allele is missing, so the genotypes are not shown.',
+    unnamed: 'Run without a name', wells: '{n} of {total} wells in use', volume: '{n} µl per well', cycles: '{n} cycles', reading: 'reading', hold: '{s} s', minutes: '{m} min', at: '{t} °C',
+    all: 'Select all wells', chosen: '{n} of {total} wells selected', plate: 'Plate. Arrow keys: other well. Space: select or release the well. Now: {well} {sample}',
+    plateHow: 'Click a well, a letter or a number, or drag across the plate. Hold Ctrl to add wells.',
+    view: 'Graph', view_drn: 'Amplification (ΔRn)', view_rn: 'Without baseline correction (Rn)', view_dyes: 'Raw signal per dye', view_melt: 'Melt curve (−dF/dT)',
+    colour: 'Colour', colour_target: 'by target', colour_task: 'by task', colour_sample: 'by sample', log: 'Logarithmic', other: 'Nederlands', rest: 'other',
+    cycle: 'Cycle', drn: 'ΔRn', rn: 'Rn', signal: 'Fluorescence', temperature: 'Temperature (°C)', melt: '−dF/dT', dye: 'Dye', figure: 'Graph of {n} curves: {view}', nothing: 'Select a well with a curve.',
+    saveSvg: 'Figure as SVG', savePng: 'Figure as PNG', saveCurves: 'Curves as CSV', save: 'Results as CSV',
+    targets: 'Targets and thresholds', target: 'Target', wellCount: 'Wells', threshold: 'Threshold', source: 'Origin of the threshold',
+    source_own: 'typed by you', source_file: 'from the file', source_derived: 'derived from the file', source_auto: 'calculated from the noise', source_none: 'none', reset: 'Reset',
+    slope: 'Standard curve slope', efficiency: 'Efficiency', r2: 'R²', ntc: 'NTC with a Cq',
+    noteFile: 'Another threshold only changes the column “Calculated Cq”. Mean, SD and standard curve use the Cq from the file.', noteOwn: 'Another threshold changes all Cq values, the mean, the SD and the standard curve.',
+    results: 'Results of the selected wells', well: 'Well', sample: 'Sample', task: 'Task', quantity: 'Quantity', fileCq: 'Cq in file', cq: 'Calculated Cq', mean: 'Mean Cq', sd: 'SD', count: 'n', tm: 'Tm (°C)', omitted: 'Omitted',
+    yes: 'yes', no: 'no', none: 'none', UNKNOWN: 'Unknown', STANDARD: 'Standard', NTC: 'NTC', outResults: '{name}-results.csv', outCurves: '{name}-curves.csv', outFigure: '{name}-figure',
+    exampleTypes: "Example with genotypes",
+    marker: "Marker",
+    view_geno: "Genotypes (allele against allele)",
+    fileCall: "Genotype in file",
+    call: "Calculated genotype",
+    noCall: "undetermined",
+    confidence: "Confidence",
+    allele: "Allele {name} ({dye}), ΔRn",
+    signal1: "Signal allele 1",
+    signal2: "Signal allele 2",
+    angle: "Angle {n}°, signal {s}",
+    angleShort: "Angle",
+    remark: "Remark",
+    limitLow: "Limit for allele 1 (°)",
+    limitHigh: "Limit for allele 2 (°)",
+    limitCut: "Least signal",
+    limitNote: "These limits only affect “Calculated genotype”. A well within 3° of a limit stays undetermined.",
+    ntcSignal: "NTC with signal",
+    clashFile: "replicates differ in the file",
+    clashOwn: "replicates differ in the calculation",
+    weak: "No sample is clearly above the NTC. This assay has probably failed; do not trust the genotypes in the file without checking them.",
+    weakNoBlank: "No sample reaches the least signal.",
+    noBlank: "This marker has no NTC, so a failed assay cannot be recognised.",
+    dirty: "NTC wells with signal: {n}. There may be contamination.",
+    clashFileList: "In the file, the same sample gets different genotypes: {list}.",
+    clashOwnList: "In the calculation, the same sample gets different genotypes: {list}.",
+    expression: "Relative expression (ΔΔCq)",
+    control: "Control sample",
+    reference: "Reference gene",
+    references: "Reference genes (tick) and efficiency per target",
+    showTarget: "Show",
+    allTargets: "all targets",
+    fromCurve: "Efficiency from the standard curve",
+    choice: "Choose a sample",
+    saveExpression: "Expression as CSV",
+    expressionAsk: "Choose a control sample and at least one reference gene. Another target must be left to compare.",
+    livak: "Calculated as 2^−ΔΔCq, with 100% efficiency for every target.",
+    withEff: "Calculated with the efficiency typed for each target (method of Pfaffl).",
+    choiceFile: "Control and reference come from the file.",
+    choiceOwn: "Control or reference differs from the file or is not in it.",
+    technical: "The lines are 95% confidence intervals of the replicates on this plate. They say nothing about the difference between people, animals or cultures.",
+    used: "Cqs used",
+    nOf: "{n} of {all}",
+    dcq: "ΔCq",
+    ddcq: "ΔΔCq",
+    rq: "Expression",
+    low: "95% low",
+    high: "95% high",
+    fileRq: "Expression in file",
+    rqAxis: "Expression relative to {name}",
+    noCq: "no Cq",
+    noRef: "reference gene without a Cq",
+    noControl: "control sample without a Cq",
+    noSpread: "no replicates, so no interval",
+    outExpression: "{name}-expression",
+    ddTitle: "How the relative expression is calculated",
+    ddMethod: "ΔCq is the mean Cq of the target minus that of the reference gene in the same sample. ΔΔCq is the ΔCq of the sample minus that of the control sample. The expression is 2^−ΔΔCq (Livak and Schmittgen, 2001). If an efficiency differs from 100%, every cycle counts with that efficiency (Pfaffl, 2001). With more reference genes, the mean of their Cqs is used. The interval follows from the SD of target and reference together and the t distribution. Omitted wells, standards, NTCs and wells without a Cq do not count.",
+    gtTitle: "How the genotypes are calculated",
+    gtMethod: "For each allele, the signal after the PCR minus the signal before it counts, divided by the passive reference. The angle in the graph gives the ratio: 0° is only allele 1 and 90° only allele 2. Below 22.5° the sample is homozygous for allele 1, above 67.5° homozygous for allele 2, and in between heterozygous. The signal must be at least three times that of the NTC and at least 20% of the highest signal. If there is no reading before the PCR, the median of the first five cycles is subtracted.",
+    methodTitle: 'How the Cq is calculated',
+    method: 'Rn is the signal of the dye divided by that of the passive reference, usually ROX. If the file holds ΔRn, the program uses it. Otherwise it subtracts a straight baseline, from cycle 3 to six cycles before the sharpest bend in the curve. The Cq is the point where ΔRn passes the threshold for good, with a straight line between two cycles on a logarithmic scale. The threshold comes from the file if it is there. If the software chose it, it is derived from the stored curves and Cq values. Otherwise it is ten times the noise of the baseline, and at least 2% of the highest curve.',
+    limits: ['The column “Cq in file” is what the instrument software stored. “Calculated Cq” is a separate calculation and can differ slightly.', 'With a derived threshold, “Calculated Cq” is not an independent check of the Cq in the file.', 'Omitted wells do not count towards the mean, the SD and the standard curve.', 'For genotypes, what the software stored stands next to a separate calculation. They can differ, mostly when the signal is weak.', 'Meant for study and checking, not validated for diagnostics or casework.'],
+  },
+};
+</script>
+<script>
+'use strict';
+// The screen. kit.js supplies $, el, t, num, download, onFiles, seal, recall and remember.
+let run = null, message = null, picked = new Set(), own = {}, cursor = 0, drawn = null;
+let view = 'drn', colour = 'target', log = recall('log', false);
+let marker = '', limits = {}, called = 'fileCall'; // genotyping: the marker on screen, limits typed by the person, calls from the file or our own
+let rel = { refs: [], control: '', eff: {}, show: '' }, relRows = [];
+const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `var(--s${n})`), REST = 'var(--s0)';
+const named = (list) => (name) => SLOTS[list.indexOf(name)] ?? REST;
+const wellName = (i) => Calc.wellName(i, run.cols);
+const assays = (wells) => wells.flatMap((w) => w.assays.map((a) => ({ w, a })));
+const chosen = () => run.wells.filter((w) => picked.has(w.index));
+
+// ---------- colours: each target, task or sample keeps its colour, whatever is selected ----------
+const CALLS = ['11', '12', '22', 'none', 'NTC'], callColour = (c) => ({ 11: SLOTS[0], 12: SLOTS[2], 22: SLOTS[1] }[c] ?? REST);
+const SHAPE = { none: 'ring', NTC: 'cross' };
+const theMarker = () => run.markers.find((m) => m.name === marker);
+const callOf = (w) => w.calls?.find((c) => c.marker === marker);
+const callName = (m, k) => Calc.genotypeName(m, k) ?? t(k === 'NTC' ? 'NTC' : k === 'none' ? 'noCall' : 'none');
+function painter() {
+  if (view === 'dyes') { const names = [...new Set(run.wells.flatMap((w) => Object.keys(w.dyes ?? {})))]; return { names, of: named(names), key: null }; }
+  if (colour === 'task') { const names = ['UNKNOWN', 'STANDARD', 'NTC']; return { names, of: named(names), key: (w, a) => a.task, label: (n) => t(n) }; }
+  if (colour === 'sample') { const names = [...new Set(run.wells.map((w) => w.sample))]; return { names, of: named(names), key: (w) => w.sample }; }
+  const names = run.targets.map((g) => g.name);
+  return { names, of: named(names), key: (w, a) => a.target };
+}
+
+// ---------- the plate ----------
+function plateSvg(r, paint, on) {
+  const s = 40, W = r.cols * s + 48, H = r.rows * s + 44, peak = new Map();
+  const curve = (a) => a.curve ?? a.rn;
+  for (const w of r.wells) for (const a of w.assays) for (const v of curve(a) ?? []) if (Number.isFinite(v)) { const p = peak.get(a.target) ?? [0, 0]; peak.set(a.target, [Math.min(p[0], v), Math.max(p[1], v)]); }
+  const byIndex = new Map(r.wells.map((w) => [w.index, w]));
+  const typed = r === run && view === 'geno';
+  let out = `<svg viewBox="0 0 ${W} ${H}"><path class="body" d="M20 1H${W - 11}a10 10 0 0 1 10 10V${H - 11}a10 10 0 0 1 -10 10H20L1 ${H - 20}V20Z"/>`;
+  for (let c = 0; c < r.cols; c++) out += `<text data-col="${c}" x="${32 + c * s + s / 2}" y="21">${c + 1}</text>`;
+  for (let y = 0; y < r.rows; y++) out += `<text data-row="${y}" x="19" y="${28 + y * s + s / 2 + 5}">${Calc.wellName(y * r.cols, r.cols).slice(0, -1)}</text>`;
+  for (let i = 0; i < r.rows * r.cols; i++) {
+    const w = byIndex.get(i), x = 32 + (i % r.cols) * s + s / 2, y = 28 + Math.floor(i / r.cols) * s + s / 2;
+    if (typed && w && callOf(w)) {
+      const k = callOf(w)[called] ?? 'none', real = !['none', 'NTC'].includes(k), name = real ? callName(theMarker(), k) : k === 'NTC' ? 'NTC' : '?';
+      out += `<g class="w full call${real ? '' : ' open'}${on(i) ? ' on' : ''}" data-i="${i}" style="--c:${callColour(k)}" transform="translate(${x} ${y})"><circle r="17"/><text class="gt" y="4">${Figure.esc(name.length > 4 ? { 11: '1/1', 12: '1/2', 22: '2/2' }[k] : name)}</text>${w.omit ? '<path class="cross" d="M-11 -11L11 11M11 -11L-11 11"/>' : ''}</g>`;
+      continue;
+    }
+    out += `<g class="w${w ? ' full' : ''}${w && on(i) ? ' on' : ''}" data-i="${i}" transform="translate(${x} ${y})"><circle r="17"/>`;
+    for (const a of typed ? [] : w?.assays ?? []) {
+      const v = curve(a), [lo, hi] = peak.get(a.target) ?? [0, 1];
+      if (v?.length > 1) out += `<path d="${v.map((n, k) => (Number.isFinite(n) ? [(k / (v.length - 1) * 20 - 10).toFixed(1), (8 - (n - lo) / (hi - lo || 1) * 16).toFixed(1)].join(' ') : null)).filter(Boolean).map((p, k) => (k ? 'L' : 'M') + p).join('')}" stroke="${paint(w, a)}"/>`;
+    }
+    if (w?.omit) out += '<path class="cross" d="M-11 -11L11 11M11 -11L-11 11"/>';
+    out += '</g>';
+  }
+  return out + '</svg>';
+}
+function showPlate() {
+  if (view === 'geno') { $('plate').innerHTML = plateSvg(run, null, (i) => picked.has(i)); return markCursor(); }
+  const p = view === 'dyes' ? named(run.targets.map((g) => g.name)) : painter().of, key = view === 'dyes' ? (w, a) => a.target : painter().key;
+  $('plate').innerHTML = plateSvg(run, (w, a) => p(key(w, a)), (i) => picked.has(i));
+  markCursor();
+}
+function markCursor() {
+  const w = run.wells.find((x) => x.index === cursor);
+  $('plate').setAttribute('aria-label', t('plate', { well: wellName(cursor), sample: w?.sample ?? '' }));
+}
+function light(i) { // points out one well on the plate and in the table
+  document.querySelectorAll('.at').forEach((e) => e.classList.remove('at'));
+  if (i === null || i === undefined) return;
+  $('plate').querySelector(`[data-i="${i}"]`)?.classList.add('at');
+  document.querySelectorAll(`#resultTable [data-i="${i}"]`).forEach((e) => e.classList.add('at'));
+}
+function pick(list, add) {
+  const full = new Set(run.wells.map((w) => w.index)), wells = list.filter((i) => full.has(i));
+  if (!add) picked = new Set(wells);
+  else if (wells.length && wells.every((i) => picked.has(i))) wells.forEach((i) => picked.delete(i));
+  else wells.forEach((i) => picked.add(i));
+  $('plate').querySelectorAll('.w').forEach((e) => e.classList.toggle('on', picked.has(+e.dataset.i)));
+  showSelection();
+}
+{
+  const box = $('plate');
+  let from = null, rect = null;
+  const at = (e) => { const s = box.querySelector('svg'), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x, p.y]; };
+  const cell = ([x, y]) => [Math.floor((y - 28) / 40), Math.floor((x - 32) / 40)];
+  const inside = (a, b) => { const [r0, c0] = cell([Math.min(a[0], b[0]), Math.min(a[1], b[1])]), [r1, c1] = cell([Math.max(a[0], b[0]), Math.max(a[1], b[1])]), out = [];
+    for (let r = Math.max(0, r0); r <= Math.min(run.rows - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(run.cols - 1, c1); c++) out.push(r * run.cols + c); return out; };
+  const line = (n, m, f) => Array.from({ length: n }, (_, k) => f(k, m));
+  box.onpointerdown = (e) => {
+    if (e.button || !run) return;
+    const add = e.ctrlKey || e.metaKey || e.shiftKey || e.pointerType === 'touch', { row, col } = e.target.dataset;
+    if (row !== undefined) return pick(line(run.cols, +row, (k, r) => r * run.cols + k), add);
+    if (col !== undefined) return pick(line(run.rows, +col, (k, c) => k * run.cols + c), add);
+    from = { p: at(e), add, touch: e.pointerType === 'touch' };
+    if (!from.touch) box.setPointerCapture(e.pointerId);
+  };
+  box.onpointermove = (e) => {
+    if (!run) return;
+    if (!from) { const i = e.target.closest?.('.w.full')?.dataset.i; return light(i === undefined ? null : +i); }
+    if (from.touch) return;
+    const p = at(e);
+    if (!rect && Math.hypot(p[0] - from.p[0], p[1] - from.p[1]) < 8) return;
+    if (!rect) box.querySelector('svg').append(rect = Object.assign(document.createElementNS('http://www.w3.org/2000/svg', 'rect'), {}));
+    rect.setAttribute('class', 'drag');
+    for (const [k, v] of Object.entries({ x: Math.min(p[0], from.p[0]), y: Math.min(p[1], from.p[1]), width: Math.abs(p[0] - from.p[0]), height: Math.abs(p[1] - from.p[1]) })) rect.setAttribute(k, v);
+  };
+  box.onpointerup = (e) => {
+    if (!from) return;
+    const p = at(e), list = inside(from.p, rect ? p : from.p), { add } = from;
+    rect?.remove();
+    from = rect = null;
+    if (list.length === 1) cursor = list[0];
+    if (list.length) pick(list, add);
+    markCursor();
+  };
+  box.onpointercancel = () => { rect?.remove(); from = rect = null; };
+  box.onpointerleave = () => { if (!from) light(null); };
+  box.onkeydown = (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -run.cols, ArrowDown: run.cols }[e.key];
+    if (step) { e.preventDefault(); const to = cursor + step; if (to >= 0 && to < run.rows * run.cols && !(Math.abs(step) === 1 && Math.floor(to / run.cols) !== Math.floor(cursor / run.cols))) cursor = to; markCursor(); light(cursor); }
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pick([cursor], true); light(cursor); }
+  };
+}
+
+// ---------- the graph ----------
+const views = () => {
+  const has = (f) => run.wells.some((w) => w.assays.some(f));
+  return [['geno', run.wells.some((w) => w.calls?.some((c) => Number.isFinite(c.x)))], ['drn', has((a) => a.curve?.length)], ['rn', has((a) => a.rn?.length)], ['dyes', run.wells.some((w) => Object.keys(w.dyes ?? {}).length && run.cycleNumbers.length)], ['melt', has((a) => a.melt)]].filter((v) => v[1]).map((v) => v[0]);
+};
+function curves() { // the lines of the current view: { w, a, dye, x, y }
+  const x = run.cycleNumbers;
+  if (view === 'geno') return chosen().flatMap((w) => { const c = callOf(w); return Number.isFinite(c?.x) && Number.isFinite(c.y) ? [{ w, c, x: [c.x], y: [c.y] }] : []; });
+  if (view === 'dyes') return chosen().flatMap((w) => Object.entries(w.dyes ?? {}).map(([dye, y]) => ({ w, dye, x, y })));
+  return assays(chosen()).flatMap(({ w, a }) => {
+    if (view === 'melt') { if (!a.melt) return []; const m = Calc.derivative(a.melt); return m.t.length ? [{ w, a, x: m.t, y: m.d }] : []; }
+    const y = view === 'drn' ? a.curve : a.rn;
+    return y?.length ? [{ w, a, x, y }] : [];
+  });
+}
+const short = (v) => (v === 0 ? '0' : Math.abs(v) < 0.001 ? v.toExponential(0) : v.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumSignificantDigits: 4, notation: Math.abs(v) >= 1e6 ? 'compact' : 'standard' }));
+const FONT = '"Segoe UI", system-ui, sans-serif';
+const inks = (c) => Object.fromEntries(Object.entries({ surface: '--plate', ink: '--ink', dim: '--dim', grid: '--grid' }).map(([k, v]) => [k, c(`var(${v})`)]));
+function typesFigure(width, height, c) {
+  const m = theMarker(), list = curves(), seen = new Set(list.map((l) => l.c[called] ?? 'none'));
+  return { list, ...Figure.scatter({ width, height, rays: [m.low, m.high], cut: m.cut, points: list.map((l) => { const k = l.c[called] ?? 'none'; return { x: l.c.x, y: l.c.y, color: c(callColour(k)), shape: SHAPE[k] }; }),
+    legend: CALLS.filter((k) => seen.has(k)).map((k) => [c(callColour(k)), callName(m, k), SHAPE[k]]), xName: t('allele', { name: m.alleles[0], dye: m.dyes[0] || '1' }), yName: t('allele', { name: m.alleles[1], dye: m.dyes[1] || '2' }), colors: inks(c), font: FONT, format: short }) };
+}
+function figure(width, height, solid) { // solid: a function that turns a colour name into a fixed colour, for a saved figure
+  if (view === 'geno') return typesFigure(width, height, solid ?? ((v) => v));
+  const paint = painter(), list = curves(), c = (v) => (solid ? solid(v) : v), nameOf = (l) => (view === 'dyes' ? l.dye : paint.key(l.w, l.a));
+  const present = new Set(list.map(nameOf)), legend = paint.names.filter((n) => present.has(n) && paint.of(n) !== REST).map((n) => [c(paint.of(n)), (paint.label ? paint.label(n) : n) || t('none')]);
+  if ([...present].some((n) => paint.of(n) === REST)) legend.push([c(REST), t('rest')]);
+  const targets = new Set(list.map((l) => l.a?.target)), lines = list.map((l, i) => ({ x: l.x, y: l.y, id: i, color: c(paint.of(nameOf(l))) }));
+  const used = view === 'drn' ? run.targets.filter((g) => g.threshold && targets.has(g.name)).sort((p, q) => q.threshold - p.threshold) : [], marks = [];
+  for (const g of used) { // thresholds at nearly the same height share one label
+    const label = `${g.name} ${num(g.threshold, g.threshold < 10 ? 3 : 0)}`, last = marks.findLast((m) => m.text);
+    if (last && last.y / g.threshold < 1.25) last.text += `; ${label}`; else marks.push({ text: `${t('threshold')} ${label}` });
+    if (last && last.y / g.threshold < 1.25) marks.push({ text: '' });
+    Object.assign(marks[marks.length - 1], { y: g.threshold, color: c(colour === 'target' ? paint.of(g.name) : 'var(--dim)') });
+  }
+  const top = marks.length ? Math.min(...marks.map((m) => m.y)) : null;
+  return { list, ...Figure.draw({ width, height, lines, marks, legend, log: log && view !== 'melt', floor: top ? top / 50 : null, whole: view !== 'melt',
+    xName: t(view === 'melt' ? 'temperature' : 'cycle'), yName: t({ drn: 'drn', rn: run.normalised || run.analysed ? 'rn' : 'signal', dyes: 'signal', melt: 'melt' }[view]),
+    colors: inks(c), font: FONT, format: short }) };
+}
+function showFigure() {
+  const width = Math.floor($('figure').clientWidth), height = Math.max(300, Math.min(480, Math.round(width * 0.72)));
+  $('tip').hidden = true;
+  if (!width) return;
+  drawn = figure(width, height);
+  const empty = !drawn.list.length;
+  if (empty) $('drawing').replaceChildren(el('p', { className: 'dim' }, t('nothing'))); else $('drawing').innerHTML = drawn.svg;
+  $('drawing').setAttribute('aria-label', t('figure', { n: drawn.list.length, view: t('view_' + view) }));
+  for (const id of ['saveSvg', 'savePng', 'saveCurves']) $(id).disabled = empty;
+}
+$('drawing').onpointermove = (e) => {
+  const svg = $('drawing').querySelector('svg');
+  if (!svg) return;
+  const b = svg.getBoundingClientRect(), hit = drawn.near(e.clientX - b.left, e.clientY - b.top), tip = $('tip');
+  svg.querySelector('.focus')?.remove();
+  tip.hidden = !hit;
+  if (!hit) return light(null);
+  const l = drawn.list[hit.line], x = l.x[hit.point], y = l.y[hit.point];
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('class', 'focus');
+  g.setAttribute('pointer-events', 'none');
+  g.innerHTML = `<path d="${drawn.path(hit.line)}" fill="none" stroke="var(--ink)" stroke-width="3" clip-path="url(#area)"/><circle cx="${hit.x}" cy="${hit.y}" r="5" fill="var(--ink)" stroke="var(--plate)" stroke-width="2"/>`;
+  svg.append(g);
+  tip.textContent = view === 'geno' ? [`${wellName(l.w.index)} ${l.w.sample}`, ...(theMarker().stored ? [`${t('fileCall')}: ${callName(theMarker(), l.c.fileCall)}`] : []), `${t('call')}: ${callName(theMarker(), l.c.call)}`, t('angle', { n: num(l.c.angle, 1), s: num(l.c.signal, 2) })].join('\n') : [`${wellName(l.w.index)} ${l.w.sample}`, l.a?.target ?? l.dye, view === 'melt' ? `${num(x, 1)} °C: ${num(y, 3)}` : `${t('cycle')} ${x}: ${short(y)}`,
+    l.a && view !== 'melt' ? `Cq ${num((run.analysed ? l.a.fileCq : l.a.cq) ?? null) || t('none')}` : '', view === 'melt' && l.a.tm?.length ? `Tm ${l.a.tm.map((v) => num(v, 1)).join(' / ')} °C` : ''].filter(Boolean).join('\n');
+  tip.style.top = `${Math.max(0, hit.y - 20)}px`;
+  const right = hit.x > b.width / 2;
+  tip.style.left = right ? 'auto' : `${hit.x + 14}px`;
+  tip.style.right = right ? `${$('figure').clientWidth - hit.x + 14}px` : 'auto';
+  light(l.w.index);
+};
+$('drawing').onpointerleave = () => { $('drawing').querySelector('.focus')?.remove(); $('tip').hidden = true; light(null); };
+new ResizeObserver(() => { if (run) showFigure(); }).observe($('figure'));
+
+// ---------- the tables ----------
+const fixed = (v, d = 2) => (v === null || v === undefined ? '' : v.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const head = (id, keys) => $(id).tHead.replaceChildren(el('tr', {}, ...keys.map(([k, n]) => el('th', { scope: 'col', className: n ? 'n' : '' }, k ? t(k) : ''))));
+const row = (cells) => cells.map(([v, n]) => el('td', { className: n ? 'n' : '' }, v));
+function showTargets() {
+  const paint = named(run.targets.map((g) => g.name)), std = run.targets.some((g) => g.standard), ntc = run.wells.some((w) => w.assays.some((a) => a.task === 'NTC'));
+  head('targetTable', [['target'], ['dye'], ['wellCount', 1], ['threshold', 1], ['source'], ...(std ? [['slope', 1], ['efficiency', 1], ['r2', 1]] : []), ...(ntc ? [['ntc', 1]] : [])]);
+  $('targetTable').tBodies[0].replaceChildren(...run.targets.map((g) => {
+    const input = el('input', { type: 'text', inputMode: 'decimal', value: g.threshold ? num(g.threshold, 4).replace(/[.\s](?=\d{3}(\D|$))/g, (m) => (lang === 'nl' ? '' : m)) : '', ariaLabel: `${t('threshold')} ${g.name}` });
+    input.onchange = () => { const v = Kit.number(input.value); if (v > 0) own[g.name] = v; else delete own[g.name]; Calc.analyse(run, own); showRun(); $('targetTable').querySelectorAll('input')[run.targets.indexOf(g)]?.focus(); };
+    const dot = el('span', { className: 'dot' });
+    dot.style.background = paint(g.name);
+    const back = own[g.name] ? [' ', el('button', { type: 'button', onclick: () => { delete own[g.name]; Calc.analyse(run, own); showRun(); } }, t('reset'))] : [];
+    const from = el('td', {}, t('source_' + g.source), ...back), s = g.standard;
+    return el('tr', {}, el('td', {}, dot, g.name || t('none')), ...row([[g.dye], [String(g.wells), 1]]), el('td', { className: 'n' }, input), from,
+      ...row([...(std ? [[fixed(s?.slope), 1], [s?.efficiency ? `${fixed(s.efficiency, 1)}%` : '', 1], [fixed(s?.r2, 4), 1]] : []), ...(ntc ? [[String(g.ntc), 1]] : [])]));
+  }));
+  $('targetNote').textContent = t(run.analysed ? 'noteFile' : 'noteOwn');
+}
+function showTypes() { // the table for genotyping runs
+  const list = chosen().flatMap((w) => (w.calls ?? []).map((c) => ({ w, c }))), stored = run.markers.some((m) => m.stored);
+  head('resultTable', [['well'], ['sample'], ['marker'], ...(stored ? [['fileCall'], ['confidence', 1]] : []), ['call'], ['signal1', 1], ['signal2', 1], ['angleShort', 1], ['remark']]);
+  $('resultTable').tBodies[0].replaceChildren(...list.map(({ w, c }) => {
+    const m = run.markers.find((x) => x.name === c.marker), r = el('tr', { className: w.omit ? 'omit' : '' }, ...row([[wellName(w.index)], [w.sample], [c.marker], ...(stored ? [[c.fileCall ? callName(m, c.fileCall) : ''], [fixed(c.confidence, 3), 1]] : []), [callName(m, c.call)], [fixed(c.x, 3), 1], [fixed(c.y, 3), 1], [c.angle === null ? '' : `${fixed(c.angle, 1)}°`, 1]]), el('td', { className: 'flag' }, remark(m, c)));
+    r.dataset.i = w.index;
+    r.onpointerenter = () => light(w.index);
+    return r;
+  }));
+}
+const remark = (m, c) => [c.task === 'NTC' && c.signal >= m.cut && t('ntcSignal'), c.fileClash && t('clashFile'), c.clash && t('clashOwn')].filter(Boolean).join('; ');
+function showCalls() { // below the cluster plot
+  $('callBox').hidden = $('markerBox').hidden = view !== 'geno';
+  if (view !== 'geno') return;
+  const m = theMarker(), list = run.wells.filter((w) => !w.omit).map(callOf).filter(Boolean), n = Object.fromEntries(CALLS.map((k) => [k, list.filter((c) => (c[called] ?? 'none') === k).length]));
+  $('marker').replaceChildren(...run.markers.map((x) => el('option', { value: x.name }, x.name || t('none'))));
+  $('marker').value = marker;
+  $('callCount').textContent = CALLS.filter((k) => n[k]).map((k) => `${callName(m, k)}: ${n[k]}`).join(', ');
+  const names = (key) => [...new Set(run.wells.filter((w) => callOf(w)?.[key]).map((w) => w.sample))].join(', '), notes = [];
+  if (m.weak) notes.push(t(m.blank === null ? 'weakNoBlank' : 'weak'));
+  if (m.blank === null) notes.push(t('noBlank'));
+  if (m.dirty) notes.push(t('dirty', { n: m.dirty }));
+  if (names('fileClash')) notes.push(t('clashFileList', { list: names('fileClash') }));
+  if (names('clash')) notes.push(t('clashOwnList', { list: names('clash') }));
+  $('callNotes').replaceChildren(...notes.map((s) => el('li', {}, s)));
+  const plain = (v, d) => v.toFixed(d).replace('.', lang === 'nl' ? ',' : '.');
+  $('limitLow').value = plain(m.low, 1);
+  $('limitHigh').value = plain(m.high, 1);
+  $('limitCut').value = plain(m.cut, 3);
+  $('limitReset').disabled = !limits[marker];
+}
+function setLimits() {
+  const [low, high, cut] = ['limitLow', 'limitHigh', 'limitCut'].map((id) => Kit.number($(id).value));
+  if (low > 0 && high > low && high < 90 && cut >= 0 && cut !== null) { const m = theMarker(); limits[marker] = { low, high, cut: Math.abs(cut - m.cut) < 6e-4 ? limits[marker]?.cut ?? m.auto : cut }; called = 'call'; }
+  retype();
+}
+function retype() { Calc.genotypes(run, limits); showColour(); showCalls(); showPlate(); showSelection(); }
+for (const id of ['limitLow', 'limitHigh', 'limitCut']) $(id).onchange = setLimits;
+$('limitReset').onclick = () => { delete limits[marker]; retype(); };
+$('marker').onchange = () => { marker = $('marker').value; showColour(); showCalls(); showPlate(); showFigure(); };
+
+// ---------- relative expression ----------
+const usable = () => { const list = assays(run.wells).filter(({ w, a }) => w.sample && !w.omit && a.task === 'UNKNOWN'); return { targets: run.targets.map((g) => g.name).filter((n) => list.some(({ a }) => a.target === n)), samples: [...new Set(list.map(({ w }) => w.sample))] }; };
+function startExpression() { // the choices from the file, if they fit the plate
+  const { targets, samples } = usable();
+  rel = { refs: targets.includes(run.reference) ? [run.reference] : [], control: samples.includes(run.control) ? run.control : '', eff: {}, show: '' };
+  if (targets.length * samples.length > 60) rel.show = targets.find((n) => !rel.refs.includes(n)) ?? '';
+}
+const asFile = () => rel.refs.length === 1 && rel.refs[0] === run.reference && rel.control === run.control && !Object.values(rel.eff).some((v) => v !== 100); // the choices with which the software calculated
+function showExpression() {
+  const { targets, samples } = usable(), on = !run.markers.length && targets.length > 1 && samples.length > 1 && run.wells.some((w) => w.assays.some((a) => a.curve || a.fileCq));
+  $('expression').hidden = !on;
+  relRows = [];
+  if (!on) return;
+  $('control').replaceChildren(...(rel.control ? [] : [el('option', { value: '' }, t('choice'))]), ...samples.map((s) => el('option', { value: s }, s)));
+  $('control').value = rel.control;
+  const others = targets.filter((n) => !rel.refs.includes(n));
+  if (!others.includes(rel.show)) rel.show = '';
+  $('showTarget').replaceChildren(el('option', { value: '' }, t('allTargets')), ...others.map((n) => el('option', { value: n }, n || t('none'))));
+  $('showTarget').value = rel.show;
+  $('references').replaceChildren(...targets.map((n) => {
+    const box = el('input', { type: 'checkbox', checked: rel.refs.includes(n) }), eff = el('input', { type: 'text', inputMode: 'decimal', value: String(rel.eff[n] ?? 100).replace('.', lang === 'nl' ? ',' : '.'), ariaLabel: `${t('efficiency')} ${n}` });
+    box.onchange = () => { rel.refs = targets.filter((x) => (x === n ? box.checked : rel.refs.includes(x))); showExpression(); $('references').querySelectorAll('input[type=checkbox]')[targets.indexOf(n)].focus(); };
+    eff.onchange = () => { const v = Kit.number(eff.value); if (v >= 10 && v <= 200) rel.eff[n] = v; else delete rel.eff[n]; showExpression(); };
+    return el('div', {}, el('label', { className: 'check' }, box, el('span', {}, n || t('none'))), el('label', { className: 'pick' }, el('span', { className: 'dim small' }, t('efficiency')), eff, '%'));
+  }));
+  $('fromCurve').hidden = !run.targets.some((g) => targets.includes(g.name) && g.standard?.efficiency);
+  const ready = rel.refs.length && rel.control && others.length;
+  if (ready) relRows = Calc.expression(run, rel.refs, rel.control, rel.eff);
+  const same = rel.refs.length === 1 && rel.refs[0] === run.reference && rel.control === run.control, file = asFile() && relRows.some((r) => r.file);
+  $('expressionNote').textContent = !ready ? t('expressionAsk') : [t(Object.values(rel.eff).some((v) => v !== 100) ? 'withEff' : 'livak'), t(same ? 'choiceFile' : 'choiceOwn'), t('technical')].join(' ');
+  const list = relRows.filter((r) => !rel.show || r.target === rel.show);
+  for (const id of ['saveBarsSvg', 'saveBarsPng', 'saveExpression']) $(id).disabled = !list.some((r) => r.rq !== null);
+  $('barBox').hidden = !list.some((r) => r.rq !== null);
+  $('expressionTable').parentElement.hidden = !list.length;
+  showBars();
+  head('expressionTable', [['sample'], ['target'], ['used', 1], ['dcq', 1], ['sd', 1], ['ddcq', 1], ['rq', 1], ['low', 1], ['high', 1], ...(file ? [['fileRq', 1]] : []), ['remark']]);
+  $('expressionTable').tBodies[0].replaceChildren(...list.map((r) => el('tr', {}, ...row([[r.sample], [r.target], [t('nOf', { n: r.n, all: r.all }), 1], [fixed(r.dcq), 1], [fixed(r.sd), 1], [fixed(r.ddcq), 1], [ratio(r.rq), 1], [ratio(r.lo), 1], [ratio(r.hi), 1], ...(file ? [[ratio(r.file?.rq), 1]] : [])]), el('td', { className: 'flag' }, r.why ? t(r.why) : r.sd === null ? t('noSpread') : ''))));
+}
+const ratio = (v) => (v === null || v === undefined ? '' : v.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumSignificantDigits: 3, notation: v >= 1e6 || v < 1e-4 ? 'scientific' : 'standard' }));
+function barsFigure(width, height, c) {
+  const list = relRows.filter((r) => !rel.show || r.target === rel.show), paint = named(run.targets.map((g) => g.name)), targets = [...new Set(list.map((r) => r.target))], samples = [...new Set(list.map((r) => r.sample))];
+  return Figure.bars({ width, height, legend: targets.map((n) => [c(paint(n)), n || t('none')]), yName: t('rqAxis', { name: rel.control.length > 20 ? rel.control.slice(0, 19) + '…' : rel.control }), colors: inks(c), font: FONT, format: ratio,
+    groups: samples.map((s) => ({ name: s, bars: targets.flatMap((n) => list.filter((r) => r.sample === s && r.target === n).map((r) => ({ v: r.rq, lo: r.lo, hi: r.hi, color: c(paint(n)) }))) })) });
+}
+function showBars() {
+  if ($('expression').hidden || $('barBox').hidden) return;
+  const s = getComputedStyle($('barBox')), width = Math.floor($('barBox').clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight));
+  $('bars').innerHTML = width > 0 ? barsFigure(width, 360, (v) => v).svg : '';
+  $('bars').setAttribute('aria-label', t('expression'));
+}
+$('control').onchange = () => { rel.control = $('control').value; showExpression(); };
+$('showTarget').onchange = () => { rel.show = $('showTarget').value; showExpression(); };
+$('fromCurve').onclick = () => { for (const g of run.targets) if (g.standard?.efficiency) rel.eff[g.name] = Math.round(g.standard.efficiency * 10) / 10; showExpression(); };
+new ResizeObserver(() => { if (run) showBars(); }).observe($('barBox').parentElement);
+function showResults() {
+  if (run.markers.length && run.wells.some((w) => w.calls)) return showTypes();
+  const list = assays(chosen()), tm = run.wells.some((w) => w.assays.some((a) => a.tm?.length)), qty = run.wells.some((w) => w.assays.some((a) => a.task === 'STANDARD'));
+  head('resultTable', [['well'], ['sample'], ['target'], ['task'], ...(qty ? [['quantity', 1]] : []), ...(run.analysed ? [['fileCq', 1]] : []), ['cq', 1], ['mean', 1], ['sd', 1], ['count', 1], ...(tm ? [['tm', 1]] : [])]);
+  $('resultTable').tBodies[0].replaceChildren(...list.map(({ w, a }) => {
+    const r = el('tr', { className: w.omit ? 'omit' : '' }, ...row([[wellName(w.index)], [w.sample], [a.target], [t(a.task)], ...(qty ? [[a.task === 'STANDARD' ? num(a.quantity, 6) : '', 1]] : []),
+      ...(run.analysed ? [[a.fileCq === undefined ? '' : a.fileCq === null ? t('none') : fixed(a.fileCq), 1]] : []), [a.curve ? (a.cq === null ? t('none') : fixed(a.cq)) : '', 1], [fixed(a.mean), 1], [fixed(a.spread), 1], [a.n ? String(a.n) : '', 1], ...(tm ? [[(a.tm ?? []).map((v) => fixed(v, 1)).join(' / '), 1]] : [])]));
+    r.dataset.i = w.index;
+    r.onpointerenter = () => light(w.index);
+    return r;
+  }));
+}
+
+// ---------- everything together ----------
+function time(s) { return s >= 60 && s % 60 === 0 ? t('minutes', { m: num(s / 60) }) : s >= 60 ? `${t('minutes', { m: Math.floor(s / 60) })} ${t('hold', { s: s % 60 })}` : t('hold', { s: num(s) }); }
+function showRun() {
+  const list = views();
+  if (!list.includes(view)) view = list[0] ?? 'drn';
+  $('runName').textContent = run.name || t('unnamed');
+  const date = run.started > 0 ? new Date(run.started).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { dateStyle: 'long', timeStyle: 'short' }) : '';
+  $('facts').textContent = [date, run.instrument, run.software, run.type, run.operator, t('wells', { n: run.wells.length, total: run.rows * run.cols }), run.volume ? t('volume', { n: num(run.volume) }) : ''].filter((s) => s && s !== '-').join(', ');
+  $('program').textContent = run.stages.map((s) => { const steps = s.steps.map((p) => [Number.isFinite(p.temp) ? t('at', { t: num(p.temp, 1) }) : '', p.time ? time(p.time) : '', p.read ? `(${t('reading')})` : ''].filter(Boolean).join(' ')).join(', '); return s.repeat > 1 ? `${s.repeat} × [${steps}]` : steps; }).join('; ');
+  $('notes').replaceChildren(...run.notes.map((n) => el('li', {}, t(n))));
+  $('view').replaceChildren(...list.map((v) => el('option', { value: v }, t('view_' + v))));
+  $('view').value = view;
+  $('view').disabled = $('colour').disabled = !list.length;
+  $('log').checked = log;
+  showView();
+  showTargets();
+  showExpression();
+  showSelection();
+}
+function showColour() { // in the cluster plot this list chooses between the genotypes in the file and our own
+  const types = view === 'geno', stored = types && theMarker().stored;
+  if (types && !stored) called = 'call';
+  $('colour').replaceChildren(...(types ? [...(stored ? ['fileCall'] : []), 'call'] : ['target', 'task', 'sample']).map((v) => el('option', { value: v }, t(types ? v : 'colour_' + v))));
+  $('colour').value = types ? called : colour;
+}
+function showView() {
+  showColour();
+  showCalls();
+  $('colour').parentElement.hidden = view === 'dyes';
+  $('logBox').hidden = view === 'melt' || view === 'geno';
+  showPlate();
+}
+function showSelection() {
+  $('chosen').textContent = t('chosen', { n: picked.size, total: run.wells.length });
+  showFigure();
+  showResults();
+  $('save').disabled = !picked.size;
+}
+function render() { // called at the start and after a change of language
+  $('start').hidden = !!run;
+  $('work').hidden = !run;
+  $('clear').disabled = !run;
+  $('status').textContent = message ? t(...message) : '';
+  if (run) return showRun();
+  if (!$('startPlate').firstChild) Eds.read(Example.eds()).then((r) => { Calc.analyse(r); const p = named(r.targets.map((g) => g.name)); $('startPlate').innerHTML = plateSvg(r, (w, a) => p(a.target), () => true); });
+}
+async function open(name, bytes) {
+  try {
+    const next = Calc.analyse(await Eds.read(bytes));
+    Calc.genotypes(next);
+    [run, own, view, colour, cursor, limits, called, marker] = [next, {}, next.markers.length ? 'geno' : 'drn', 'target', next.wells[0]?.index ?? 0, {}, 'fileCall', next.markers[0]?.name ?? ''];
+    startExpression();
+    if (next.targets.length < 2 && next.wells.some((w) => w.assays.some((a) => a.task !== 'UNKNOWN'))) colour = 'task'; // one target: its name says nothing about a curve
+    picked = new Set(next.wells.map((w) => w.index));
+    message = ['opened', { name }];
+  } catch (e) { message = e.message === 'zip' ? ['notZip', { name }] : e.message === 'eds' ? ['notEds', { name }] : ['failed', { name, why: e.message }]; }
+  render();
+}
+const fileName = () => (run.name || 'qpcr').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'qpcr';
+function solidFigure(make) { // light colours, also when the screen is dark
+  const probe = el('i');
+  probe.style.colorScheme = 'light';
+  document.body.append(probe);
+  const f = make((v) => { probe.style.color = v; const [r, g, b] = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number); return `#${[r, g, b].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}`; });
+  probe.remove();
+  return f;
+}
+const mainFigure = () => ({ width: 1000, height: 620, svg: solidFigure((c) => figure(1000, 620, c)).svg }), barsOut = () => { const f = solidFigure((c) => barsFigure(1000, 460, c)); return { width: f.width, height: 460, svg: f.svg }; };
+async function savePng({ width, height, svg }, name) {
+  const img = new Image(), canvas = el('canvas', { width: Math.round(width * 2), height: height * 2 });
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob((b) => download(`${name}.png`, b, 'image/png'));
+}
+$('example').onclick = () => open(Example.name, Example.eds());
+$('exampleTypes').onclick = () => open(Example.typesName, Example.types());
+$('all').onclick = () => pick(run.wells.map((w) => w.index));
+$('view').onchange = () => { view = $('view').value; showView(); showFigure(); };
+$('colour').onchange = () => { if (view === 'geno') { called = $('colour').value; showCalls(); } else colour = $('colour').value; showPlate(); showFigure(); };
+$('log').onchange = () => { log = $('log').checked; remember('log', log); showFigure(); };
+$('saveSvg').onclick = () => download(`${t('outFigure', { name: fileName() })}.svg`, mainFigure().svg, 'image/svg+xml');
+$('savePng').onclick = () => savePng(mainFigure(), t('outFigure', { name: fileName() }));
+$('saveBarsSvg').onclick = () => download(`${t('outExpression', { name: fileName() })}.svg`, barsOut().svg, 'image/svg+xml');
+$('saveBarsPng').onclick = () => savePng(barsOut(), t('outExpression', { name: fileName() }));
+$('saveExpression').onclick = () => download(`${t('outExpression', { name: fileName() })}.csv`, Kit.toCsv([['sample', 'target', 'used', 'dcq', 'sd', 'ddcq', 'rq', 'low', 'high', 'fileRq', 'control', 'reference', 'remark'].map((k) => t(k)),
+  ...relRows.filter((r) => !rel.show || r.target === rel.show).map((r) => [r.sample, r.target, r.n, r.dcq, r.sd, r.ddcq, r.rq, r.lo, r.hi, asFile() ? r.file?.rq : '', rel.control, rel.refs.join(' + '), r.why ? t(r.why) : ''])], lang));
+$('saveCurves').onclick = () => view === 'geno' ? $('save').click() : download(t('outCurves', { name: fileName() }), Kit.toCsv([[t('well'), t('sample'), t(view === 'dyes' ? 'dye' : 'target'), t(view === 'melt' ? 'temperature' : 'cycle'), t({ drn: 'drn', rn: 'rn', dyes: 'signal', melt: 'melt' }[view])],
+  ...curves().flatMap((l) => l.x.map((x, i) => [wellName(l.w.index), l.w.sample, l.a?.target ?? l.dye, x, Number.isFinite(l.y[i]) ? l.y[i] : '']))], lang));
+$('save').onclick = () => download(t('outResults', { name: fileName() }), Kit.toCsv(run.wells.some((w) => w.calls) ? [['well', 'sample', 'marker', 'fileCall', 'confidence', 'call', 'signal1', 'signal2', 'angleShort', 'remark', 'omitted'].map((k) => t(k)),
+  ...chosen().flatMap((w) => (w.calls ?? []).map((c) => { const m = run.markers.find((x) => x.name === c.marker); return [wellName(w.index), w.sample, c.marker, c.fileCall ? callName(m, c.fileCall) : '', c.confidence, callName(m, c.call), c.x, c.y, c.angle, remark(m, c), t(w.omit ? 'yes' : 'no')]; }))] : [['well', 'sample', 'target', 'dye', 'task', 'quantity', 'fileCq', 'cq', 'mean', 'sd', 'count', 'tm', 'threshold', 'omitted'].map((k) => t(k)),
+  ...assays(chosen()).map(({ w, a }) => [wellName(w.index), w.sample, a.target, a.dye, t(a.task), a.task === 'STANDARD' ? a.quantity : '', a.fileCq, a.cq, a.mean, a.spread, a.n, (a.tm ?? []).map((v) => fixed(v, 1)).join(' / '), run.targets.find((g) => g.name === a.target).threshold, t(w.omit ? 'yes' : 'no')])], lang));
+onFiles(async ([file]) => { $('status').textContent = t('busy', { name: file.name }); await open(file.name, new Uint8Array(await file.arrayBuffer())); });
+start();
+</script>
+</body>
+</html>
